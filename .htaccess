@@ -4,6 +4,7 @@ RewriteEngine On
 # Blokir akses langsung ke folder internal
 RewriteRule ^(config|data|includes|pages|tools)(/|$) - [F,L]
 RewriteRule ^assets/img/_mentah(/|$) - [F,L]
+RewriteRule ^_unduhan(/|$) - [F,L]
 RewriteRule \.bat$ - [F,L]
 
 # File & folder yang ada (assets) dilayani langsung

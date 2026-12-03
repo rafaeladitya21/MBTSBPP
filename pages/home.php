@@ -2,7 +2,6 @@
 $c = data('content');
 $models = data('models');
 $categories = array_values(array_unique(array_column($models, 'category')));
-$products = array_slice(data('products'), 0, 4);
 ?>
 
 <!-- 1. Hero slider -->
@@ -13,7 +12,9 @@ $products = array_slice(data('products'), 0, 4);
             <div class="hero-overlay"></div>
             <div class="container hero-content">
                 <span class="eyebrow"><?= e($h['eyebrow']) ?></span>
-                <h1><?= e($h['title']) ?></h1>
+                <?php $logo = !empty($h['logo']) && is_file(ROOT . '/assets/img/' . $h['logo']); ?>
+                <?php if ($logo): ?><img class="hero-logo" src="<?= e(asset('img/' . $h['logo'])) ?>" alt=""><?php endif; ?>
+                <h1<?= $logo ? ' class="sr-only"' : '' ?>><?= e($h['title']) ?></h1>
                 <p><?= e($h['text']) ?></p>
                 <a href="<?= url($h['link']) ?>" class="btn btn-light"><?= e($h['cta']) ?></a>
             </div>
@@ -52,25 +53,19 @@ $products = array_slice(data('products'), 0, 4);
     </div>
 </section>
 
+<!-- 3. Profil sales -->
+<?php include ROOT . '/pages/partials/sales-card.php'; ?>
+
 <!-- 4. Promo -->
 <section class="section bg-soft">
     <div class="container">
         <div class="section-head">
-            <div><h2>Promo Spesial</h2><p>Penawaran terbaik bulan ini.</p></div>
-            <a href="<?= url('promo') ?>" class="link-arrow">Semua promo <?= icon('arrow', 16) ?></a>
+            <div><span class="eyebrow">Promo bulan ini</span><h2>Penawaran Spesial</h2></div>
+            <a href="<?= url('promo') ?>" class="link-arrow">Detail promo <?= icon('arrow', 16) ?></a>
         </div>
-        <div class="grid-3">
-            <?php foreach ($c['promos'] as $p): ?>
-                <a href="<?= url('promo/' . $p['slug']) ?>" class="card">
-                    <?= img('promo/' . $p['slug'] . '.jpg', $p['title'], 'ratio-video') ?>
-                    <div class="card-body">
-                        <small class="muted"><?= e($p['period']) ?></small>
-                        <h3><?= e($p['title']) ?></h3>
-                        <p><?= e($p['excerpt']) ?></p>
-                    </div>
-                </a>
-            <?php endforeach; ?>
-        </div>
+        <?php foreach (array_slice($c['promos'], 0, 1) as $p): $showTerms = false; ?>
+            <?php include ROOT . '/pages/partials/promo-feature.php'; ?>
+        <?php endforeach; ?>
     </div>
 </section>
 
@@ -104,19 +99,6 @@ $products = array_slice(data('products'), 0, 4);
             <?php foreach ($models as $i => $m): ?>
                 <div data-slug="<?= e($m['slug']) ?>"<?= $i ? ' hidden' : '' ?>><?= img('models/' . $m['slug'] . '/thumb.webp', $m['name'], 'ratio-wide') ?></div>
             <?php endforeach; ?>
-        </div>
-    </div>
-</section>
-
-<!-- 6. Shop -->
-<section class="section bg-soft">
-    <div class="container">
-        <div class="section-head">
-            <div><h2>Shop Aksesoris & Suku Cadang</h2><p>Produk asli, belanja online, dikirim ke rumah.</p></div>
-            <a href="<?= url('shop') ?>" class="link-arrow">Lihat semua produk <?= icon('arrow', 16) ?></a>
-        </div>
-        <div class="grid-4">
-            <?php foreach ($products as $p) include ROOT . '/pages/partials/product-card.php'; ?>
         </div>
     </div>
 </section>

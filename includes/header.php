@@ -14,11 +14,11 @@ $categories = array_values(array_unique(array_column($models, 'category')));
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= asset('css/style.css') ?>">
+    <link rel="stylesheet" href="<?= asset('css/style.css') ?>?v=<?= filemtime(ROOT . '/assets/css/style.css') ?>">
 </head>
 <body>
 
-<header class="site-header">
+<header class="site-header" data-header>
     <div class="container header-inner">
         <a href="<?= url() ?>" class="logo">
             <?= brand_logo() ?>
@@ -36,10 +36,10 @@ $categories = array_values(array_unique(array_column($models, 'category')));
                             <?php endforeach; ?>
                         </div>
                         <div class="mega-grid" data-tabs-target="mega">
-                            <?php foreach ($models as $m): ?>
-                                <a href="<?= url('model/' . $m['slug']) ?>" class="mega-card" data-cat="<?= e($m['category']) ?>">
+                            <?php foreach (array_values($models) as $mi => $m): ?>
+                                <a href="<?= url('model/' . $m['slug']) ?>" class="mega-card" data-cat="<?= e($m['category']) ?>" style="--i:<?= $mi ?>">
                                     <?= img('models/' . $m['slug'] . '/thumb.webp', $m['name'], 'ratio-wide') ?>
-                                    <span class="badge"><?= e($m['badge']) ?></span>
+                                    <?php if ($m['badge']): ?><span class="badge"><?= e($m['badge']) ?></span><?php endif; ?>
                                     <strong><?= e($m['name']) ?></strong>
                                     <small>Mulai dari <?= rupiah($m['price']) ?></small>
                                 </a>
@@ -52,26 +52,38 @@ $categories = array_values(array_unique(array_column($models, 'category')));
                     </div>
                 </div>
             </div>
-            <a href="<?= url('shop') ?>" class="nav-link<?= active('shop', $route) ?>">Shop</a>
             <a href="<?= url('promo') ?>" class="nav-link<?= active('promo', $route) ?>">Promo</a>
+            <a href="<?= url('galeri-customer') ?>" class="nav-link<?= active('galeri-customer', $route) ?>">Galeri Customer</a>
             <div class="nav-item has-drop">
-                <button class="nav-link">Shopping Tools <?= icon('chevron', 16) ?></button>
+                <button class="nav-link">Layanan <?= icon('chevron', 14) ?></button>
                 <div class="drop">
-                    <a href="<?= url('test-drive') ?>">Test Drive</a>
-                    <a href="<?= url('simulasi-kredit') ?>">Simulasi Kredit</a>
-                    <a href="<?= url('brosur') ?>">Unduh Brosur</a>
-                    <a href="<?= url('cari-dealer') ?>">Cari Dealer</a>
-                    <a href="<?= url('hubungi-kami') ?>">Konsultasi Pembelian</a>
+                    <?php foreach ([
+                        ['test-drive', 'steering-wheel', 'Test Drive', 'Coba langsung sebelum membeli'],
+                        ['simulasi-kredit', 'calc', 'Simulasi Kredit', 'Hitung DP & cicilan per bulan'],
+                        ['brosur', 'file', 'Unduh Brosur', 'Spesifikasi lengkap tiap model'],
+                        ['cari-dealer', 'pin', 'Cari Dealer', 'Lokasi dealer di Balikpapan'],
+                        ['hubungi-kami', 'chat', 'Konsultasi Pembelian', 'Tanya harga & promo terbaru'],
+                    ] as [$href, $ic, $label, $desc]): ?>
+                        <a href="<?= url($href) ?>" class="drop-item">
+                            <span class="drop-ico"><?= icon($ic, 18) ?></span>
+                            <span><b><?= e($label) ?></b><small><?= e($desc) ?></small></span>
+                        </a>
+                    <?php endforeach; ?>
                 </div>
+            </div>
+            <div class="nav-cta">
+                <p>Konsultasi gratis dengan Mas <?= e($SITE['sales']['name']) ?></p>
+                <a href="https://wa.me/<?= e($SITE['whatsapp']) ?>" class="btn btn-primary btn-block" target="_blank" rel="noopener"><?= icon('chat', 18) ?> Chat WhatsApp</a>
+                <a href="<?= url('test-drive') ?>" class="btn btn-outline btn-block">Jadwalkan Test Drive</a>
             </div>
         </nav>
 
         <div class="header-actions">
-            <a href="<?= url('keranjang') ?>" class="icon-btn cart-btn" aria-label="Keranjang">
-                <?= icon('cart') ?><span class="cart-count" data-cart-count hidden>0</span>
+            <a href="https://wa.me/<?= e($SITE['whatsapp']) ?>" class="hdr-wa hide-mobile" target="_blank" rel="noopener" aria-label="Chat WhatsApp">
+                <?= icon('phone', 16) ?><span><?= e($SITE['phone']) ?></span>
             </a>
             <a href="<?= url('test-drive') ?>" class="btn btn-primary btn-sm hide-mobile">Test Drive</a>
-            <button class="icon-btn nav-toggle" id="navToggle" aria-label="Menu"><?= icon('menu') ?></button>
+            <button class="nav-toggle" id="navToggle" aria-label="Menu"><span></span><span></span></button>
         </div>
     </div>
 </header>

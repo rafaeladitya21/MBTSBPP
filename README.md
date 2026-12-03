@@ -57,8 +57,7 @@ Kompres gambar dulu (mis. squoosh.app), JPG ≤ 300 KB, PNG ≤ 400 KB.
 | `/model`, `/model/{slug}` | Daftar model, detail (warna, galeri, spesifikasi, harga, aksesoris terkait) |
 | `/bandingkan?a=&b=&c=` | Bandingkan hingga 3 model |
 | `/promo`, `/promo/{slug}` | Promo |
-| `/shop`, `/shop/{slug}` | Katalog (cari, filter kategori & model, urutkan) dan detail produk |
-| `/keranjang` → `/checkout` | Keranjang (localStorage) → data, pengiriman, pembayaran → nomor pesanan |
+| ~~`/shop`, `/shop/{slug}`~~ | Shop dimatikan sementara. Aktifkan lagi: buka komentar `shop` di `index.php` ($routes & $details), lalu kembalikan link di header/footer |
 | `/test-drive`, `/simulasi-kredit`, `/brosur`, `/cari-dealer`, `/hubungi-kami`, `/tentang-kami` | Shopping tools & info |
 
 ## Belum termasuk (tahap berikutnya)

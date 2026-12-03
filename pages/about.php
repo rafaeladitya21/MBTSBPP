@@ -20,6 +20,7 @@
         </div>
     </div>
 </section>
+<?php include ROOT . '/pages/partials/sales-card.php'; ?>
 <section class="section bg-soft">
     <div class="container grid-3">
         <div class="service-card"><h3>Visi</h3><p>Isi visi perusahaan.</p></div>

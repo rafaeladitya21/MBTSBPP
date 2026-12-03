@@ -25,26 +25,53 @@ $others = array_filter($all, fn($x) => $x['slug'] !== $m['slug']);
  * Foto dicari berurutan:
  *   1. models/{slug}/warna/{varian}/{warna}.webp  (khusus varian, mis. velg/bodykit beda)
  *   2. models/{slug}/warna/{warna}.webp           (umum, dipakai semua varian)
- *   3. models/{slug}/thumb.webp                    (cadangan)
+ *   3. warna yang sama dari varian terdekat        (mis. 55 Anniversary → Ultimate Premium; ditandai "belum persis")
+ *   4. models/{slug}/thumb.webp                    (cadangan terakhir)
  */
 $hasVariants = (bool) $m['variants'];
 $variants = $hasVariants ? $m['variants'] : [['key' => 'standar', 'name' => $m['name'], 'price' => $m['price'], 'colors' => null]];
 $colors = $m['colors'] ?: [['key' => 'standar', 'name' => '', 'hex' => '#ccc', 'extra' => 0]];
 $exists = fn($p) => is_file(ROOT . '/assets/img/' . $p);
 $images = [];
-foreach ($variants as $v) {
+foreach ($variants as $vi => $v) {
+    // varian lain diurutkan dari yang paling dekat posisinya dengan varian ini
+    $near = array_keys($variants);
+    usort($near, fn($a, $b) => abs($a - $vi) <=> abs($b - $vi) ?: $a <=> $b);
     foreach ($colors as $c) {
         $found = null;
         foreach ([$dir . "warna/{$v['key']}/{$c['key']}.webp", $dir . "warna/{$c['key']}.webp"] as $p) {
             if ($exists($p)) { $found = ['src' => asset('img/' . $p), 'exact' => true]; break; }
         }
+        // pinjam foto warna yang sama dari varian terdekat, agar warna tetap bisa diganti
+        if (!$found) {
+            foreach ($near as $ni) {
+                if ($ni === $vi) continue;
+                $p = $dir . "warna/{$variants[$ni]['key']}/{$c['key']}.webp";
+                if ($exists($p)) { $found = ['src' => asset('img/' . $p), 'exact' => false, 'note' => 'Ilustrasi warna dari varian ' . $variants[$ni]['name'] . ', detail varian ini bisa sedikit berbeda']; break; }
+            }
+        }
         // cadangan: foto utama, ditandai agar muncul keterangan "foto warna belum tersedia"
-        if (!$found && $exists($dir . 'thumb.webp')) $found = ['src' => asset('img/' . $dir . 'thumb.webp'), 'exact' => false];
+        if (!$found && $exists($dir . 'thumb.webp')) $found = ['src' => asset('img/' . $dir . 'thumb.webp'), 'exact' => false, 'note' => 'Foto untuk warna ini segera tersedia'];
         $images[$v['key']][$c['key']] = $found;
     }
 }
+// Selisih harga: varian "... Premium (Package)" dibanding versi biasanya (HEV Premium Package → HEV),
+// varian lain dibanding varian setingkat di bawahnya. Varian termurah tidak diberi selisih.
+$priceDiff = function (array $v) use ($variants): ?array {
+    if (!$v['price']) return null;
+    $byName = [];
+    foreach ($variants as $o) if ($o['price']) $byName[strtolower($o['name'])] = $o;
+    $baseName = strtolower(trim(preg_replace('/\s*premium(\s+package)?$/i', '', $v['name'])));
+    $base = $baseName !== strtolower($v['name']) ? ($byName[$baseName] ?? null) : null;
+    if (!$base) {
+        foreach ($variants as $o) {
+            if ($o['price'] && $o['price'] < $v['price'] && (!$base || $o['price'] > $base['price'])) $base = $o;
+        }
+    }
+    return $base && $base['price'] < $v['price'] ? ['amount' => $v['price'] - $base['price'], 'from' => $base['name']] : null;
+};
 $config = [
-    'variants' => array_map(fn($v) => ['key' => $v['key'], 'name' => $v['name'], 'price' => $v['price'], 'colors' => $v['colors'], 'features' => $v['features'] ?? []], $variants),
+    'variants' => array_map(fn($v) => ['key' => $v['key'], 'name' => $v['name'], 'price' => $v['price'], 'colors' => $v['colors'], 'features' => $v['features'] ?? [], 'diff' => $priceDiff($v)], $variants),
     'colors'   => array_map(fn($c) => ['key' => $c['key'], 'name' => $c['name'], 'extra' => (int) $c['extra']], $colors),
     'images'   => $images,
     'path'     => 'assets/img/' . $dir . 'warna/',
@@ -57,6 +84,9 @@ if (!$gallery) unset($sections['galeri']);
 [$bgHarga, $bgSpek] = $gallery ? ['', 'bg-soft'] : ['bg-soft', ''];
 $hasHero = is_file(ROOT . '/assets/img/' . $dir . 'hero.jpg');
 $hasThumb = is_file(ROOT . '/assets/img/' . $dir . 'thumb.webp');
+// Logo model (logo-white.* untuk hero gelap, logo.* untuk hero terang), dari situs resmi
+$logoName = $hasHero || !$hasThumb ? 'logo-white' : 'logo';
+$logoFile = (glob(ROOT . '/assets/img/' . $dir . $logoName . '.{webp,png,svg}', GLOB_BRACE) ?: [null])[0];
 ?>
 
 <!-- Hero -->
@@ -69,7 +99,10 @@ $hasThumb = is_file(ROOT . '/assets/img/' . $dir . 'thumb.webp');
     <?php endif; ?>
     <div class="container hero-content">
         <span class="eyebrow"><?= e($m['category']) ?></span>
-        <h1><span class="hero-brand">Mitsubishi</span> <?= e($m['name']) ?></h1>
+        <?php if ($logoFile): ?>
+            <img class="hero-logo" src="<?= e(asset('img/' . $dir . basename($logoFile))) ?>" alt="">
+        <?php endif; ?>
+        <h1<?= $logoFile ? ' class="sr-only"' : '' ?>><span class="hero-brand">Mitsubishi</span> <?= e($m['name']) ?></h1>
         <p><?= e($m['tagline']) ?></p>
         <div class="hero-facts">
             <div><small>Mulai dari</small><strong><?= rupiah($m['price']) ?></strong></div>
@@ -119,6 +152,7 @@ $hasThumb = is_file(ROOT . '/assets/img/' . $dir . 'thumb.webp');
             <p class="config-photo-note" data-photo-note hidden>Foto untuk warna ini segera tersedia</p>
             <p class="config-variant-name" data-variant-name></p>
             <p class="config-price" data-config-price></p>
+            <p class="config-price-diff" data-price-diff hidden></p>
             <div class="config-features" data-config-features hidden></div>
         </div>
 
@@ -130,7 +164,11 @@ $hasThumb = is_file(ROOT . '/assets/img/' . $dir . 'thumb.webp');
                         $thumb = $images[$v['key']][$colors[0]['key']]['src'] ?? null; ?>
                         <button type="button" class="variant-item<?= $i ? '' : ' is-active' ?>" data-variant="<?= e($v['key']) ?>">
                             <span class="variant-thumb"><?php if ($thumb): ?><img src="<?= e($thumb) ?>" alt=""><?php endif; ?></span>
-                            <span class="variant-name"><?= e($v['name']) ?></span>
+                            <?php if (preg_match('/premium/i', $v['name'])): /* varian premium: mahkota di atas huruf pertama */ ?>
+                                <span class="variant-name is-premium"><span class="crown-letter"><?= e(mb_substr($v['name'], 0, 1)) ?><i class="crown" aria-hidden="true"><?= icon('crown', 14, 2) ?></i></span><?= e(mb_substr($v['name'], 1)) ?></span>
+                            <?php else: ?>
+                                <span class="variant-name"><?= e($v['name']) ?></span>
+                            <?php endif; ?>
                         </button>
                     <?php endforeach; ?>
                 </div>
@@ -165,28 +203,156 @@ $hasThumb = is_file(ROOT . '/assets/img/' . $dir . 'thumb.webp');
 </section>
 
 <!-- Fitur -->
-<section class="section" id="fitur">
-    <div class="container">
-        <div class="section-head">
-            <div><h2>Sorotan Fitur</h2></div>
-        </div>
-        <div class="tabs" data-tabs="fitur">
-            <button class="tab is-active" data-filter="all">Semua</button>
-            <?php foreach ($hlGroups as $g): ?><button class="tab" data-filter="<?= e($g) ?>"><?= e($g) ?></button><?php endforeach; ?>
-        </div>
-        <div class="grid-3" data-tabs-target="fitur">
-            <?php foreach ($highlights as $i => $h): ?>
-                <?php $fImg = $dir . 'fitur-' . ($i + 1) . '.jpg'; $fHas = is_file(ROOT . '/assets/img/' . $fImg); ?>
-                <div class="feature-card<?= $hlPlaceholder ? ' is-placeholder' : '' ?><?= $fHas ? '' : ' no-img' ?>" data-cat="<?= e($h['group']) ?>">
-                    <?php if ($fHas): ?><?= img($fImg, $h['title'], 'ratio-feature') ?><?php endif; ?>
-                    <small class="eyebrow"><?= e($h['group']) ?></small>
-                    <h3><?= e($h['title']) ?></h3>
-                    <p><?= e($h['text']) ?></p>
+<?php
+// Ikon default per kelompok (bisa ditimpa dengan 'icon' => 'nama-ikon-lucide' di data)
+$groupIcons = ['Eksterior' => 'car-front', 'Interior' => 'armchair', 'Performa' => 'gauge', 'Keselamatan' => 'shield-check',
+               'Hybrid' => 'leaf', 'Teknologi' => 'monitor-smartphone', 'Kenyamanan' => 'sofa', 'Off-Road' => 'mountain',
+               'Kapasitas' => 'package', 'Efisiensi' => 'fuel', 'Perawatan' => 'wrench'];
+$carShot = $hasThumb ? $dir . 'thumb.webp' : null;
+// Fitur resmi (gambar & teks dari situs Mitsubishi Motors Indonesia), dibuat oleh skrip -> data/fitur/{slug}.php
+$fiturFile = ROOT . '/data/fitur/' . $m['slug'] . '.php';
+$fitur = is_file($fiturFile) ? require $fiturFile : null;
+$fImgUrl = fn(?string $p) => $p ? asset('img/' . $p) : null;
+?>
+<?php if ($fitur && $fitur['highlights']):
+    $hls = $fitur['highlights']; $nHl = count($hls); ?>
+<section class="hl" id="fitur" data-hl style="--n:<?= $nHl ?>">
+    <div class="hl-track">
+        <div class="hl-stage">
+            <div class="hl-bgs" aria-hidden="true">
+                <?php foreach ($hls as $i => $h):
+                    $bg = $fitur['backgrounds'][$i] ?? end($fitur['backgrounds']) ?: ['desktop' => null, 'mobile' => null]; ?>
+                    <picture class="hl-bg<?= $i === 0 ? ' is-on' : '' ?><?= $h['image'] ? '' : ' is-hero' ?>" data-i="<?= $i ?>">
+                        <?php if ($bg['mobile']): ?><source media="(max-width: 899px)" srcset="<?= e($fImgUrl($bg['mobile'])) ?>"><?php endif; ?>
+                        <?php if ($bg['desktop']): ?><img src="<?= e($fImgUrl($bg['desktop'])) ?>" alt="" loading="lazy" decoding="async"><?php endif; ?>
+                    </picture>
+                <?php endforeach; ?>
+                <span class="hl-veil"></span>
+            </div>
+
+            <div class="container hl-inner">
+                <div class="hl-copy">
+                    <span class="hl-kicker"><?= e($m['name']) ?> <i></i> Sorotan</span>
+                    <div class="hl-texts">
+                        <?php foreach ($hls as $i => $h): ?>
+                            <article class="hl-text<?= $i === 0 ? ' is-on' : '' ?>" data-i="<?= $i ?>">
+                                <small><?= e($h['group']) ?></small>
+                                <h2><?= e($h['title']) ?></h2>
+                                <p><?= e($h['text']) ?></p>
+                            </article>
+                        <?php endforeach; ?>
+                    </div>
+                    <ol class="hl-steps" role="tablist" aria-label="Sorotan <?= e($m['name']) ?>">
+                        <?php foreach ($hls as $i => $h): ?>
+                            <li><button type="button" class="hl-step<?= $i === 0 ? ' is-on' : '' ?>" data-i="<?= $i ?>" role="tab" aria-selected="<?= $i === 0 ? 'true' : 'false' ?>">
+                                <b><?= str_pad($i + 1, 2, '0', STR_PAD_LEFT) ?></b><span><?= e($h['title']) ?></span><em><i></i></em>
+                            </button></li>
+                        <?php endforeach; ?>
+                    </ol>
                 </div>
+                <div class="hl-media">
+                    <?php foreach ($hls as $i => $h): if (!$h['image']) continue; ?>
+                        <picture class="hl-img<?= $i === 0 ? ' is-on' : '' ?>" data-i="<?= $i ?>">
+                            <?php if ($h['image_m']): ?><source media="(max-width: 899px)" srcset="<?= e($fImgUrl($h['image_m'])) ?>"><?php endif; ?>
+                            <img src="<?= e($fImgUrl($h['image'])) ?>" alt="<?= e($h['title']) ?>" loading="lazy" decoding="async">
+                        </picture>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<?php if ($fitur['details']):
+    $fdTotal = array_sum(array_map(fn($g) => count($g['items']), $fitur['details'])); ?>
+<section class="section fd" data-fd>
+    <div class="container">
+        <div class="fd-head">
+            <div>
+                <span class="eyebrow">Detail Fitur</span>
+                <h2>Lihat setiap detail <?= e($m['name']) ?></h2>
+                <p><?= $fdTotal ?> fitur dari eksterior sampai keamanan. Geser untuk melihat lainnya.</p>
+            </div>
+            <div class="fd-tabs" role="tablist">
+                <?php foreach ($fitur['details'] as $gi => $g): ?>
+                    <button type="button" class="fd-tab<?= $gi === 0 ? ' is-active' : '' ?>" data-fd-tab="<?= $gi ?>" role="tab" aria-selected="<?= $gi === 0 ? 'true' : 'false' ?>">
+                        <?= e($g['group']) ?> <sup><?= count($g['items']) ?></sup>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php foreach ($fitur['details'] as $gi => $g): ?>
+            <div class="fd-panel" data-fd-panel="<?= $gi ?>" role="tabpanel"<?= $gi ? ' hidden' : '' ?>>
+                <div class="fd-rail" data-fd-rail>
+                    <?php foreach ($g['items'] as $ii => $it): ?>
+                        <article class="fd-card">
+                            <figure>
+                                <?php if ($it['image']): ?><img src="<?= e($fImgUrl($it['image'])) ?>" alt="<?= e($it['title']) ?>" loading="lazy" decoding="async"><?php endif; ?>
+                                <?php if ($it['new']): ?><span class="fd-new">Baru</span><?php endif; ?>
+                            </figure>
+                            <div class="fd-body">
+                                <span class="fd-no"><?= str_pad($ii + 1, 2, '0', STR_PAD_LEFT) ?></span>
+                                <h3><?= e($it['title']) ?></h3>
+                                <?php if ($it['text']): ?><p><?= e($it['text']) ?></p><?php endif; ?>
+                                <?php if ($it['note']): ?><small><?= e($it['note']) ?></small><?php endif; ?>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endforeach; ?>
+        <div class="fd-ctrl">
+            <div class="fd-bar"><i data-fd-bar></i></div>
+            <span class="fd-count" data-fd-count>01 / 01</span>
+            <button type="button" class="fd-nav" data-fd-prev aria-label="Sebelumnya"><?= icon('chevron-left', 20) ?></button>
+            <button type="button" class="fd-nav" data-fd-next aria-label="Berikutnya"><?= icon('chevron-right', 20) ?></button>
+        </div>
+        <p class="fd-src">Foto &amp; keterangan fitur: Mitsubishi Motors Indonesia. Ketersediaan fitur bisa berbeda per varian, tanyakan langsung ke sales.</p>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php else: ?>
+<section class="section feat-sec" id="fitur">
+    <div class="container">
+        <div class="feat-head">
+            <div>
+                <span class="eyebrow">Sorotan Fitur</span>
+                <h2>Kenapa <?= e($m['name']) ?>?</h2>
+                <p><?= e($m['tagline']) ?></p>
+            </div>
+            <div class="tabs feat-tabs" data-tabs="fitur">
+                <button class="tab is-active" data-filter="all">Semua</button>
+                <?php foreach ($hlGroups as $g): ?><button class="tab" data-filter="<?= e($g) ?>"><?= e($g) ?></button><?php endforeach; ?>
+            </div>
+        </div>
+        <div class="feat-grid" data-tabs-target="fitur" data-feat>
+            <?php foreach ($highlights as $i => $h):
+                $fImg = $dir . 'fitur-' . ($i + 1) . '.jpg';
+                $fHas = is_file(ROOT . '/assets/img/' . $fImg);
+                $ico = $h['icon'] ?? ($groupIcons[$h['group']] ?? 'sparkles'); ?>
+                <article class="feat-card rv<?= $i === 0 ? ' is-lead' : '' ?><?= $fHas ? ' has-img' : '' ?><?= $hlPlaceholder ? ' is-placeholder' : '' ?>" data-cat="<?= e($h['group']) ?>" style="--i:<?= $i ?>">
+                    <?php if ($fHas): ?>
+                        <?= img($fImg, $h['title'], 'feat-bg') ?>
+                    <?php elseif ($carShot): /* hanya tampil di kartu besar */ ?>
+                        <img class="feat-car" src="<?= e(asset('img/' . $carShot)) ?>" alt="" loading="lazy">
+                    <?php endif; ?>
+                    <span class="feat-glow" aria-hidden="true"></span>
+                    <div class="feat-top">
+                        <span class="feat-ico"><?= icon($ico, 22, 1.8) ?></span>
+                        <span class="feat-no"><?= str_pad($i + 1, 2, '0', STR_PAD_LEFT) ?></span>
+                    </div>
+                    <div class="feat-body">
+                        <small class="feat-group"><?= e($h['group']) ?></small>
+                        <h3><?= e($h['title']) ?></h3>
+                        <p><?= e($h['text']) ?></p>
+                    </div>
+                </article>
             <?php endforeach; ?>
         </div>
     </div>
 </section>
+<?php endif; ?>
 
 <?php if ($m['video']): ?>
 <section class="section pt-0">

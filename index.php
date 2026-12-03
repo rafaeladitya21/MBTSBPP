@@ -17,9 +17,8 @@ $routes = [
     'model'           => ['models',        'Model Kendaraan'],
     'bandingkan'      => ['compare',       'Bandingkan Kendaraan'],
     'promo'           => ['promo',         'Promo'],
-    'shop'            => ['shop',          'Shop Aksesoris & Suku Cadang'],
-    'keranjang'       => ['cart',          'Keranjang'],
-    'checkout'        => ['checkout',      'Checkout'],
+    'galeri-customer' => ['customer-gallery', 'Galeri Customer'],
+    // 'shop'         => ['shop',          'Shop Aksesoris & Suku Cadang'],   // Shop dimatikan sementara
     'test-drive'      => ['test-drive',    'Test Drive'],
     'cari-dealer'     => ['dealer',        'Cari Dealer'],
     'brosur'          => ['brochure',      'Unduh Brosur'],
@@ -28,11 +27,11 @@ $routes = [
     'tentang-kami'    => ['about',         'Tentang Kami'],
 ];
 
-// Halaman detail: /model/{slug}, /promo/{slug}, /shop/{slug}
+// Halaman detail: /model/{slug}, /promo/{slug}
 $details = [
     'model'  => 'model-detail',
     'promo'  => 'promo-detail',
-    'shop'   => 'product-detail',
+    // 'shop' => 'product-detail',   // Shop dimatikan sementara
 ];
 
 if (!isset($routes[$route]) || count($seg) > 2) not_found();

@@ -29,11 +29,10 @@ $others = array_slice(array_filter($products, fn($x) => $x['category'] === $p['c
                         <input type="number" value="1" min="1" max="<?= (int) $p['stock'] ?>">
                         <button type="button" data-step="1">+</button>
                     </div>
-                    <button class="btn btn-primary" data-add-cart='<?= e(json_encode(['slug' => $p['slug'], 'name' => $p['name'], 'price' => $p['price']])) ?>' data-qty-source>
-                        <?= icon('cart', 18) ?> Tambah ke Keranjang
-                    </button>
+                    <a class="btn btn-primary" href="<?= e(wa_order_link($p['name'])) ?>" target="_blank" rel="noopener" data-wa-order="<?= e(wa_order_text($p['name'], true)) ?>" data-qty-source>
+                        <?= icon('chat', 18) ?> Pesan via WhatsApp
+                    </a>
                 </div>
-                <a href="https://wa.me/<?= e($SITE['whatsapp']) ?>?text=<?= urlencode('Halo, saya tertarik dengan ' . $p['name']) ?>" target="_blank" rel="noopener" class="link-arrow mt">Tanya via WhatsApp <?= icon('arrow', 16) ?></a>
             </div>
         </div>
     </div>

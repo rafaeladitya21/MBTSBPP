@@ -1,0 +1,12 @@
+# Salinan situs resmi yang diunduh untuk referensi (tidak dipakai situs)
+_unduhan/
+
+# File uji sementara
+__*.html
+
+# Sistem / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
