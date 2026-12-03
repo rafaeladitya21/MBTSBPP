@@ -1,0 +1,15 @@
+Options -Indexes
+RewriteEngine On
+
+# Blokir akses langsung ke folder internal
+RewriteRule ^(config|data|includes|pages|tools)(/|$) - [F,L]
+RewriteRule ^assets/img/_mentah(/|$) - [F,L]
+RewriteRule \.bat$ - [F,L]
+
+# File & folder yang ada (assets) dilayani langsung
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Semua URL lain diarahkan ke router
+RewriteRule ^ index.php [L,QSA]

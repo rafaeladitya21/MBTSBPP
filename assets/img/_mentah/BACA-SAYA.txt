@@ -1,0 +1,20 @@
+CARA MEMASUKKAN FOTO MOBIL
+==========================
+
+1. Taruh foto ASLI (ukuran berapa pun) ke folder model yang sesuai:
+     _mentah\destinator\    _mentah\xforce\    _mentah\pajero\
+     _mentah\xpander\       _mentah\xpander-cross\    _mentah\triton\
+
+2. Beri nama file seperti ini (jpg / png / webp boleh):
+     thumb.png      foto mobil utuh, sebaiknya PNG latar TRANSPARAN  -> kartu katalog
+     hero.jpg       foto lebar / suasana                            -> banner atas halaman detail
+     warna-1.png    foto per warna (urutan sama dengan daftar warna di data\models\{model}.php)
+     warna-2.png    ...
+     fitur-1.jpg    foto fitur (urutan sama dengan 'highlights')
+     nama lain      otomatis jadi foto GALERI (diurutkan sesuai nama file)
+
+3. Klik dua kali  proses-foto.bat  di folder utama website.
+   Foto otomatis dipotong, diperkecil, dikompres, diberi nama, dan dipindah ke
+   assets\img\models\{model}\  -> refresh browser, foto langsung tampil.
+
+Folder _mentah ini tidak bisa diakses dari browser, aman untuk menyimpan foto asli.
