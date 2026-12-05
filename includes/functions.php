@@ -36,6 +36,25 @@ function img(string $path, string $alt = '', string $class = ''): string
 }
 
 /**
+ * Gambar banner (hero) HD: banner lebar untuk laptop/PC, dan banner POTRET untuk HP bila ada
+ * ({nama}-m.webp di folder yang sama, mis. models/xpander/hero-m.webp).
+ * $first = banner pertama yang langsung terlihat: dimuat segera (tidak lazy) agar halaman cepat tampil.
+ */
+function hero_img(string $path, string $alt = '', string $class = 'hero-img', bool $first = false): string
+{
+    if (!is_file(ROOT . '/assets/img/' . $path)) return img($path, $alt, $class);
+    $mobile = preg_replace('/\.\w+$/', '-m.webp', $path);
+    $hasM = is_file(ROOT . '/assets/img/' . $mobile);
+    // banner potret resmi yang sudah memuat tulisan nama model → logo kita disembunyikan di HP agar tidak dobel
+    $titled = $hasM && in_array($mobile, ['models/destinator/hero-m.webp', 'models/triton/hero-m.webp'], true);
+    $load = $first ? 'fetchpriority="high"' : 'loading="lazy"';
+    return '<picture class="' . e($class) . '-pic' . ($hasM ? ' has-m' : '') . ($titled ? ' is-titled' : '') . '">'
+        . ($hasM ? '<source media="(max-width: 700px)" srcset="' . e(asset('img/' . $mobile)) . '">' : '')
+        . '<img src="' . e(asset('img/' . $path)) . '" alt="' . e($alt) . '" class="' . e($class) . '" ' . $load . ' decoding="async">'
+        . '</picture>';
+}
+
+/**
  * Cari file brand di assets/img/brand/ dengan ekstensi apa saja yang didukung.
  * Contoh: brand_file('logo') -> 'img/brand/logo.svg' atau null bila belum ada.
  */

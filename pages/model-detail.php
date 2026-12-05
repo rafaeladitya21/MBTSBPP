@@ -78,8 +78,14 @@ $config = [
 ];
 $notes = array_merge(['Harga OTR Balikpapan, dapat berubah sewaktu-waktu.'], $m['notes'], ['Untuk informasi harga terkini silakan hubungi sales kami.']);
 
-$sections = ['varian' => 'Varian', 'ringkasan' => 'Ringkasan', 'fitur' => 'Fitur', 'galeri' => 'Galeri', 'harga' => 'Harga', 'spesifikasi' => 'Spesifikasi'];
+// Pratinjau 360°: frame eksterior (assets/img/models/{slug}/360/) dan/atau panorama interior (data/360.php)
+$p360frames = glob(ROOT . '/assets/img/' . $dir . '360/*.webp') ?: [];
+sort($p360frames);
+$p360src = (require ROOT . '/data/360.php')[$m['slug']] ?? [];
+$has360 = $p360frames || !empty($p360src['interior']);
+$sections = ['varian' => 'Varian', 'ringkasan' => 'Ringkasan', 'pratinjau' => '360°', 'fitur' => 'Fitur', 'galeri' => 'Galeri', 'harga' => 'Harga', 'spesifikasi' => 'Spesifikasi'];
 if (!$gallery) unset($sections['galeri']);
+if (!$has360) unset($sections['pratinjau']);
 // warna latar selang-seling tetap rapi walau galeri disembunyikan
 [$bgHarga, $bgSpek] = $gallery ? ['', 'bg-soft'] : ['bg-soft', ''];
 $hasHero = is_file(ROOT . '/assets/img/' . $dir . 'hero.jpg');
@@ -92,7 +98,7 @@ $logoFile = (glob(ROOT . '/assets/img/' . $dir . $logoName . '.{webp,png,svg}', 
 <!-- Hero -->
 <section class="model-hero<?= !$hasHero && $hasThumb ? ' has-car' : '' ?>">
     <?php if ($hasHero || !$hasThumb): ?>
-        <?= img($dir . 'hero.jpg', $m['name'], 'hero-img') ?>
+        <?= hero_img($dir . 'hero.jpg', 'Mitsubishi ' . $m['name'], 'hero-img', true) ?>
         <div class="hero-overlay"></div>
     <?php else: /* belum ada hero.jpg: tampilkan foto mobil di sisi kanan */ ?>
         <div class="hero-car"><img src="<?= e(asset('img/' . $dir . 'thumb.webp')) ?>" alt="Mitsubishi <?= e($m['name']) ?>"></div>
@@ -213,7 +219,96 @@ $carShot = $hasThumb ? $dir . 'thumb.webp' : null;
 $fiturFile = ROOT . '/data/fitur/' . $m['slug'] . '.php';
 $fitur = is_file($fiturFile) ? require $fiturFile : null;
 $fImgUrl = fn(?string $p) => $p ? asset('img/' . $p) : null;
+
+/* ---------- Pratinjau 360° (hanya tampilan 360° asli, tanpa foto pengganti) ----------
+ * Eksterior: frame putar 360° di assets/img/models/{slug}/360/ (viewer sendiri, bisa digeser).
+ * Interior : panorama kabin resmi (data/360.php), dimuat saat tombol "Masuk ke kabin" ditekan.
+ * Model tanpa keduanya (mis. L100 EV) tidak menampilkan bagian ini. ($p360frames & $p360src: lihat atas) */
+$p360 = [];
+if ($p360frames) {
+    // 360/NN.webp = HD (laptop/PC & layar penuh), 360/m/NN.webp = versi ringan untuk HP (dipilih otomatis oleh JS)
+    $p360url = fn(string $sub) => array_map(fn($f) => asset('img/' . $dir . '360/' . $sub . basename($f)), $p360frames);
+    $p360small = count(glob(ROOT . '/assets/img/' . $dir . '360/m/*.webp') ?: []) === count($p360frames);
+    $p360['ext'] = ['kind' => 'spin', 'frames' => $p360url(''), 'small' => $p360small ? $p360url('m/') : null,
+                    'w' => getimagesize($p360frames[0])[0] ?? 1600];
+}
+if (!empty($p360src['interior'])) {
+    // poster: foto fitur interior yang memperlihatkan kabin (bukan close-up kecil seperti kunci atau port USB)
+    $int = [];
+    foreach ($fitur['details'] ?? [] as $g) {
+        if (strcasecmp($g['group'], 'Interior') === 0) $int = array_values(array_filter($g['items'], fn($it) => $it['image']));
+    }
+    $poster = $int[0]['image'] ?? null;
+    foreach (['/^interior|dasbor/i', '/kabin (lebih|luas)/i', '/audio display|head unit/i'] as $re) {
+        $hit = array_values(array_filter($int, fn($it) => preg_match($re, $it['title'])));
+        if ($hit) { $poster = $hit[0]['image']; break; }
+    }
+    $p360['int'] = ['kind' => 'pano', 'src' => $p360src['interior'], 'poster' => $fImgUrl($poster)];
+}
+$p360first = array_key_first($p360);
+$p360name = ['ext' => ['Eksterior', 'car-front'], 'int' => ['Interior', 'armchair']];
 ?>
+
+<?php if ($p360): ?>
+<!-- Pratinjau 360° -->
+<section class="section p360" id="pratinjau" data-p360>
+    <div class="container">
+        <header class="p360-head">
+            <div>
+                <span class="eyebrow">Pratinjau 360°</span>
+                <h2>Jelajahi Setiap Sudut.</h2>
+            </div>
+            <p>Nikmati kebebasan melihat <?= e($m['name']) ?> dari berbagai sudut dengan tampilan 360 derajat yang penuh detail, seolah Anda sedang berdiri di showroom.</p>
+        </header>
+
+        <div class="p360-stage" data-p360-stage>
+            <div class="p360-seg" role="tablist" aria-label="Pilih tampilan">
+                <i class="p360-seg-ind" aria-hidden="true"></i>
+                <?php foreach ($p360 as $k => $v): $on = $k === $p360first; ?>
+                    <button type="button" class="p360-tab<?= $on ? ' is-on' : '' ?>" role="tab" aria-selected="<?= $on ? 'true' : 'false' ?>" data-p360-tab="<?= $k ?>">
+                        <?= icon($p360name[$k][1], 17) ?><b><?= $p360name[$k][0] ?></b><small>360°</small>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+            <button type="button" class="p360-full" data-p360-full aria-label="Layar penuh"><?= icon('maximize-2', 18) ?><?= icon('minimize-2', 18) ?></button>
+
+            <?php foreach ($p360 as $k => $v): $on = $k === $p360first; ?>
+                <div class="p360-view is-<?= $v['kind'] ?><?= $on ? ' is-on' : '' ?>" data-p360-view="<?= $k ?>" role="tabpanel"<?= $on ? '' : ' hidden' ?>>
+                    <?php if ($v['kind'] === 'spin'): ?>
+                        <div class="p360-spin" data-p360-spin='<?= e(json_encode($v['frames'])) ?>'<?= $v['small'] ? " data-p360-small='" . e(json_encode($v['small'])) . "'" : '' ?> tabindex="0" role="slider"
+                             aria-label="Putar <?= e($m['name']) ?> 360 derajat" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
+                            <img src="<?= e($v['frames'][0]) ?>"<?= $v['small'] ? ' srcset="' . e($v['small'][0]) . ' 960w, ' . e($v['frames'][0]) . ' ' . (int) $v['w'] . 'w" sizes="(max-width: 860px) 94vw, 1000px"' : '' ?> alt="<?= e($m['name']) ?> tampak 360 derajat" draggable="false" decoding="async">
+                        </div>
+                        <div class="p360-ruler" aria-hidden="true"><i data-p360-prog></i></div>
+                        <div class="p360-angle" aria-hidden="true">
+                            <span class="p360-dial"><i></i></span>
+                            <span><b data-p360-deg>000°</b><small class="p360-lbl">Sudut pandang</small><small class="p360-lbl-hint">Geser untuk memutar</small></span>
+                        </div>
+                        <span class="p360-hint" aria-hidden="true"><?= icon('move-horizontal', 16) ?> Geser untuk memutar</span>
+                        <div class="p360-steps">
+                            <button type="button" data-p360-step="-1" aria-label="Putar ke kiri"><?= icon('rotate-ccw', 17) ?></button>
+                            <button type="button" data-p360-step="1" aria-label="Putar ke kanan"><?= icon('rotate-cw', 17) ?></button>
+                        </div>
+
+                    <?php elseif ($v['kind'] === 'pano'): ?>
+                        <div class="p360-pano" data-p360-pano="<?= e($v['src']) ?>">
+                            <?php if ($v['poster']): ?><img class="p360-poster" src="<?= e($v['poster']) ?>" alt="" loading="lazy" decoding="async"><?php endif; ?>
+                            <button type="button" class="p360-enter" data-p360-enter>
+                                <span class="p360-enter-ico"><?= icon('rotate-3d', 26) ?></span>
+                                <b>Masuk ke kabin</b>
+                                <small>Panorama 360° interaktif</small>
+                            </button>
+                            <span class="p360-spinner" aria-hidden="true"></span>
+                        </div>
+
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <p class="p360-src">Tampilan 360°: Mitsubishi Motors Indonesia. Warna dan perlengkapan dapat berbeda per varian.</p>
+    </div>
+</section>
+<?php endif; ?>
 <?php if ($fitur && $fitur['highlights']):
     $hls = $fitur['highlights']; $nHl = count($hls); ?>
 <section class="hl" id="fitur" data-hl style="--n:<?= $nHl ?>">

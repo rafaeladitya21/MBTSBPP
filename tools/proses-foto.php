@@ -7,7 +7,8 @@
  *
  * Nama file mentah (ekstensi bebas: jpg / jpeg / png / webp):
  *   thumb.*        -> thumb.webp     1200x675  dipotong rapat, latar transparan dipertahankan
- *   hero.*         -> hero.jpg       1920x900  crop tengah
+ *   hero.*         -> hero.jpg       2560x1200 crop tengah (banner lebar, layar laptop/PC)
+ *   hero-m.*       -> hero-m.webp    lebar maks 1080, rasio asli (banner POTRET khusus HP, tidak dipotong)
  *   fitur-1.* ...  -> fitur-1.jpg    1200x900  crop tengah (urutan = urutan 'highlights')
  *   file lain      -> gallery-1.jpg  1600x900  crop tengah, diberi nomor urut sesuai nama file
  *
@@ -28,7 +29,8 @@ $only   = $argv[1] ?? null;
 
 $rules = [
     'thumb' => ['webp', 1200, 675, 'contain'],
-    'hero'  => ['jpg', 1920, 900, 'cover'],
+    'hero'  => ['jpg', 2560, 1200, 'cover'],
+    'hero-m'=> ['webp', 1080, 0, 'fit'],
     'warna' => ['png', 1200, 675, 'contain'],
     'fitur' => ['jpg', 1200, 900, 'cover'],
     'galeri'=> ['jpg', 1600, 900, 'cover'],
@@ -68,6 +70,7 @@ foreach (glob("$rawDir/*", GLOB_ONLYDIR) as $dir) {
 
         if ($base === 'thumb')                                  { $type = 'thumb'; $name = 'thumb'; }
         elseif ($base === 'hero')                               { $type = 'hero';  $name = 'hero'; }
+        elseif ($base === 'hero-m')                             { $type = 'hero-m'; $name = 'hero-m'; }
         elseif (preg_match('/^fitur-?(\d+)$/', $base, $x))     { $type = 'fitur'; $name = 'fitur-' . (int) $x[1]; }
         else                                                    { $type = 'galeri'; $name = 'gallery-' . (++$galleryNo); }
 
@@ -75,7 +78,7 @@ foreach (glob("$rawDir/*", GLOB_ONLYDIR) as $dir) {
         $src = load($file);
         if (!$src) { echo "  ! gagal dibaca: " . basename($file) . "\n"; continue; }
 
-        $out = $mode === 'contain' ? contain(trim_image($src), $w, $h) : cover($src, $w, $h);
+        $out = match ($mode) { 'contain' => contain(trim_image($src), $w, $h), 'fit' => fit($src, $w), default => cover($src, $w, $h) };
         $target = "$outDir/$slug/$name.$ext";
         match ($ext) { 'png' => imagepng($out, $target, 9), 'webp' => imagewebp($out, $target, 86), default => imagejpeg($out, $target, 82) };
 
@@ -157,6 +160,17 @@ function contain(GdImage $im, int $w, int $h): GdImage
     $out = canvas($w, $h, true);
     imagealphablending($out, false);
     imagecopyresampled($out, $im, (int) (($w - $nw) / 2), (int) ($h - $nh - $h * $pad), 0, 0, $nw, $nh, $sw, $sh);
+    return $out;
+}
+
+/** Perkecil ke lebar maks w (rasio asli, tanpa dipotong, tidak pernah diperbesar) */
+function fit(GdImage $im, int $w): GdImage
+{
+    $sw = imagesx($im); $sh = imagesy($im);
+    if ($sw <= $w) return $im;
+    $h = (int) round($sh * $w / $sw);
+    $out = canvas($w, $h, false);
+    imagecopyresampled($out, $im, 0, 0, 0, 0, $w, $h, $sw, $sh);
     return $out;
 }
 

@@ -19,8 +19,8 @@ foreach ($models as $m) $specKeys = array_unique(array_merge($specKeys, array_ke
         <form method="get" class="compare-grid">
             <?php foreach ($picked as $k => $m): ?>
                 <div class="compare-col">
-                    <select name="<?= $k ?>" class="input" onchange="this.form.submit()">
-                        <option value="">— Pilih model —</option>
+                    <select name="<?= $k ?>" class="input" data-native="mobile" aria-label="Pilih model" onchange="this.form.submit()">
+                        <option value="">Pilih model</option>
                         <?php foreach ($models as $opt): ?>
                             <option value="<?= e($opt['slug']) ?>"<?= $m && $m['slug'] === $opt['slug'] ? ' selected' : '' ?>><?= e($opt['name']) ?></option>
                         <?php endforeach; ?>

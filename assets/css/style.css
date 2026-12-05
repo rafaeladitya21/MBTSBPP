@@ -596,7 +596,8 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
     .model-radio { grid-template-columns: repeat(2, 1fr); }
     .carousel-btn { display: none; }
     .overview { grid-template-columns: 1fr; gap: 32px; }
-    .config-grid { grid-template-columns: 1fr; gap: 24px; }
+    .config-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .config-grid > * { min-width: 0; }
     .configurator { padding-top: 24px; }
     .model-hero.has-car { height: auto; min-height: 0; }
     .model-hero.has-car .hero-content { padding-top: 40px; padding-bottom: 32px; }
@@ -1474,3 +1475,214 @@ a.ft-ct:hover b, a.ft-ct:hover b svg { color: #ff4d53; }
 @media (max-width: 560px) { .btn-row { display: flex; flex-wrap: wrap; } .btn-row .btn { flex: 1 1 140px; } }
 .section.pt-0 { padding-top: 0; }
 @media (max-width: 860px) { body:has(.credit-mbar) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); } }
+
+/* ==========================================================
+   PRATINJAU 360° (detail model)
+   Panggung putih (frame 360° resmi ada yang berlatar putih), tab Eksterior/Interior mengambang di dalam panggung,
+   penggaris derajat yang ikut bergeser saat mobil diputar, dan petunjuk sudut pandang.
+   ========================================================== */
+.p360 { padding-bottom: 72px; }
+.p360-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 24px 48px; align-items: end; margin-bottom: 28px; }
+.p360-head h2 { margin: 0; font-size: clamp(30px, 4.4vw, 52px); line-height: 1.04; letter-spacing: -.03em; font-weight: 700; }
+.p360-head p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.65; }
+
+.p360-stage {
+    position: relative; isolation: isolate; overflow: hidden;
+    aspect-ratio: 16 / 8.2; min-height: 440px; max-height: min(680px, calc(100vh - 150px)); width: 100%;
+    border-radius: 24px; border: 1px solid var(--line); background: #fff;
+}
+.p360-view { position: absolute; inset: 0; }
+.p360-view[hidden] { display: none; }
+
+/* tab mengambang */
+.p360-seg {
+    position: absolute; z-index: 6; top: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; padding: 4px; border-radius: 999px;
+    background: rgba(255, 255, 255, .78); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+    border: 1px solid rgba(17, 17, 17, .08); box-shadow: 0 10px 30px -12px rgba(17, 17, 17, .25);
+}
+.p360-seg-ind { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: 0; border-radius: 999px; background: #111214; transition: transform .45s cubic-bezier(.2, .8, .2, 1), width .45s cubic-bezier(.2, .8, .2, 1); }
+.p360-tab {
+    position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px;
+    height: 40px; padding: 0 16px 0 14px; border: 0; border-radius: 999px; background: none; cursor: pointer;
+    font: inherit; font-size: 14px; color: var(--text); transition: color .3s;
+}
+.p360-tab b { font-weight: 600; }
+.p360-tab small { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; background: rgba(17, 17, 17, .07); color: var(--muted); transition: background .3s, color .3s; }
+.p360-tab.is-on { color: #fff; }
+.p360-tab.is-on small { background: var(--accent); color: #fff; }
+.p360-tab:not(.is-on):hover { color: var(--accent); }
+.p360-stage.is-single .p360-seg-ind { display: none; }
+.p360-stage.is-single .p360-tab { cursor: default; color: var(--text); }
+.p360-stage.is-single .p360-tab small { background: var(--accent); color: #fff; }
+
+/* tombol bulat (layar penuh, putar, foto) */
+.p360-full, .p360-steps button {
+    display: inline-grid; place-items: center; width: 42px; height: 42px; padding: 0; border-radius: 50%; cursor: pointer;
+    border: 1px solid rgba(17, 17, 17, .1); background: rgba(255, 255, 255, .82); color: var(--text);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    transition: background .25s, color .25s, transform .25s, border-color .25s;
+}
+.p360-full:hover, .p360-steps button:hover { background: #111214; border-color: #111214; color: #fff; }
+.p360-full:active, .p360-steps button:active { transform: scale(.94); }
+.p360-full { position: absolute; z-index: 6; top: 18px; right: 18px; }
+.p360-full svg + svg, .p360-stage.is-full .p360-full svg:first-child { display: none; }
+.p360-stage.is-full .p360-full svg + svg { display: block; }
+
+/* --- Eksterior: putar --- */
+.p360-spin {
+    position: absolute; inset: 0 0 64px; --pt: 84px; --pb: 18px; --px: 11%;
+    cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; outline: none;
+}
+.p360-spin.is-drag { cursor: grabbing; }
+.p360-spin img, .p360-spin canvas { position: absolute; top: var(--pt); left: var(--px); width: calc(100% - 2 * var(--px)); height: calc(100% - var(--pt) - var(--pb)); object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+.p360-spin:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 24px; }
+/* penggaris derajat: bergeser mengikuti sudut putar */
+.p360-ruler {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 44px; border-top: 1px solid var(--line); background:
+        repeating-linear-gradient(90deg, rgba(17, 17, 17, .32) 0 1px, transparent 1px 60px) 0 100% / auto 16px repeat-x,
+        repeating-linear-gradient(90deg, rgba(17, 17, 17, .14) 0 1px, transparent 1px 12px) 0 100% / auto 8px repeat-x;
+    background-position-x: calc(var(--a, 0) * -4px), calc(var(--a, 0) * -4px);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+}
+.p360-ruler::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 2px; height: 24px; margin-left: -1px; border-radius: 2px; background: var(--accent); }
+.p360-ruler i { position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .25s, opacity .5s .4s; }
+.p360-view.is-ready .p360-ruler i { opacity: 0; }
+
+.p360-angle { position: absolute; left: 22px; bottom: 60px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+.p360-dial { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: #fff; }
+.p360-dial::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 1px dashed rgba(17, 17, 17, .18); }
+.p360-dial i { position: absolute; inset: 0; transform: rotate(calc(var(--a, 0) * 1deg)); }
+.p360-dial i::before { content: ''; position: absolute; left: 50%; top: -4px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px #fff; }
+.p360-angle b { display: block; font-size: 18px; font-weight: 600; line-height: 1.1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.p360-angle small { display: block; font-size: 11.5px; color: var(--muted); }
+.p360-lbl-hint { display: none !important; }
+
+.p360-steps { position: absolute; right: 22px; bottom: 62px; display: flex; gap: 8px; }
+
+.p360-hint {
+    position: absolute; left: 50%; bottom: 68px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 999px; background: #111214; color: #fff; font-size: 13px; white-space: nowrap; pointer-events: none;
+    transition: opacity .5s, transform .5s;
+}
+.p360-hint svg { animation: p360-nudge 1.6s ease-in-out infinite; }
+@keyframes p360-nudge { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+.p360-view.is-touched .p360-hint { opacity: 0; transform: translate(-50%, 8px); }
+
+/* --- Interior: panorama --- */
+.p360-view.is-pano { background: #0b0b0c; }
+.p360-pano { position: absolute; inset: 0; display: grid; place-items: center; }
+.p360-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.5) saturate(.9); transform: scale(1.04); transition: opacity .6s, transform 1.2s cubic-bezier(.2, .7, .2, 1); }
+.p360-pano:hover .p360-poster { transform: scale(1.07); }
+.p360-enter { position: relative; z-index: 2; display: grid; justify-items: center; gap: 4px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; font: inherit; text-align: center; }
+.p360-enter-ico {
+    position: relative; display: grid; place-items: center; width: 76px; height: 76px; margin-bottom: 12px; border-radius: 50%;
+    background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    transition: background .3s, transform .3s;
+}
+.p360-enter-ico::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, .45); animation: p360-orbit 14s linear infinite; }
+@keyframes p360-orbit { to { transform: rotate(360deg); } }
+.p360-enter:hover .p360-enter-ico { background: var(--accent); border-color: var(--accent); transform: scale(1.05); }
+.p360-enter b { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.p360-enter small { font-size: 13px; color: rgba(255, 255, 255, .72); }
+.p360-frame { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .6s; }
+.p360-pano.is-loaded .p360-frame { opacity: 1; }
+.p360-pano.is-live .p360-enter { opacity: 0; pointer-events: none; }
+.p360-spinner { position: absolute; z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); border-top-color: #fff; opacity: 0; animation: p360-orbit .9s linear infinite; pointer-events: none; }
+.p360-pano.is-live:not(.is-loaded) .p360-spinner { opacity: 1; }
+
+
+.p360-src { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* layar penuh */
+html.p360-lock { overflow: hidden; }
+.p360-stage.is-full { position: fixed; inset: 0; z-index: 200; width: auto; height: 100vh; height: 100dvh; max-height: none; min-height: 0; aspect-ratio: auto; border: 0; border-radius: 0; }
+
+@media (max-width: 860px) {
+    .p360 { padding-bottom: 48px; }
+    .p360-head { grid-template-columns: 1fr; gap: 12px; margin-bottom: 20px; }
+    .p360-head p { font-size: 14.5px; }
+    .p360-stage { aspect-ratio: 4 / 4.6; min-height: 0; max-height: none; border-radius: 18px; }
+    .p360-seg { top: 12px; left: 12px; transform: none; }
+    .p360-tab { height: 36px; padding: 0 12px 0 10px; gap: 6px; font-size: 13.5px; }
+    .p360-tab svg { display: none; }
+    .p360-tab small { padding: 2px 6px; }
+    .p360-stage:not(.is-full):has(.p360-view.is-spin.is-on) { aspect-ratio: 1 / .94; }
+    .p360-full { top: 12px; right: 12px; width: 40px; height: 40px; }
+    .p360-spin { inset: 0 0 56px; --pt: 62px; --pb: 48px; --px: 3.5%; }
+    .p360-ruler { height: 38px; }
+    .p360-angle { left: 14px; bottom: 50px; gap: 10px; }
+    .p360-dial { width: 38px; height: 38px; }
+    .p360-angle b { font-size: 16px; }
+    .p360-steps { right: 14px; bottom: 52px; }
+    .p360-steps button { width: 40px; height: 40px; }
+    /* petunjuk geser pindah ke label sudut agar tidak menutupi mobil */
+    .p360-hint { display: none; }
+    .p360-view:not(.is-touched) .p360-lbl { display: none; }
+    .p360-view:not(.is-touched) .p360-lbl-hint { display: block !important; color: var(--accent); font-weight: 600; }
+    .p360-enter b { font-size: 18px; }
+}
+@media (max-width: 380px) { .p360-tab small { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .p360-hint svg, .p360-enter-ico::after { animation: none; }
+    .p360-seg-ind, .p360-poster { transition: none; }
+}
+
+/* ==========================================================
+   HERO HP (≤700px): banner POTRET resmi tampil utuh & tajam di atas,
+   teks + tombol di bawahnya menyatu ke latar gelap (tidak lagi memotong banner lebar).
+   Model tanpa banner potret (.hero-img-pic tanpa .has-m) memakai banner lebar rasio 4:3.
+   ========================================================== */
+@media (max-width: 700px) {
+    .hero, .model-hero:not(.has-car):has(.hero-img-pic) { --hi: min(124vw, 600px); background: #0b0b0c; }
+    .hero-slide:has(.hero-img-pic:not(.has-m)), .model-hero:has(.hero-img-pic:not(.has-m)) { --hi: 78vw; }
+    .hero .hero-img, .model-hero:not(.has-car):has(.hero-img-pic) .hero-img { inset: 0 0 auto; height: var(--hi); object-position: 50% 42%; }
+    .hero .hero-overlay, .model-hero:not(.has-car):has(.hero-img-pic) .hero-overlay {
+        inset: 0 0 auto; height: calc(var(--hi) + 2px);
+        background: linear-gradient(180deg, rgba(11, 11, 12, .28) 0%, transparent 18%, transparent 52%, rgba(11, 11, 12, .82) 82%, #0b0b0c 100%);
+    }
+    /* halaman model: tinggi mengikuti isi */
+    .model-hero:not(.has-car):has(.hero-img-pic) { height: auto; min-height: 0; }
+    .model-hero:not(.has-car):has(.hero-img-pic) .hero-content { height: auto; justify-content: flex-end; padding-top: calc(var(--hi) - 118px); padding-bottom: 30px; }
+    /* beranda (slider): tinggi tetap = banner + ruang teks */
+    .hero { height: calc(var(--hi) + 150px); min-height: 0; }
+    .hero .hero-content { justify-content: flex-end; padding-bottom: 62px; }
+    .hero-dots { bottom: 26px; }
+    .hero-content p { font-size: 15px; line-height: 1.5; margin: 0 0 18px; }
+    .hero-logo { height: 34px; margin: 2px 0 10px; }
+    .hero-content .eyebrow { margin-bottom: 8px; }
+    .hero-facts { gap: 22px; margin: 0 0 20px; }
+    .hero-facts strong { font-size: 19px; }
+    .model-hero:has(.hero-img-pic:not(.has-m)) .hero-content { padding-top: calc(var(--hi) - 28px); }
+    .hero-content .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+    .hero-content .btn-row .btn { width: 100%; padding: 0 10px; }
+    .hero-slide:has(.is-titled) .hero-logo, .model-hero:has(.is-titled) .hero-logo { display: none; }
+}
+
+/* ==========================================================
+   BANDINGKAN di HP: 2 kolom berdampingan (geser untuk kolom ke-3),
+   spesifikasi label di atas nilai agar muat & mudah dibandingkan per baris.
+   ========================================================== */
+@media (max-width: 860px) {
+    .compare-grid {
+        --g: 24px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 45%; gap: 12px;
+        margin: 0 calc(-1 * var(--g)); padding: 0 var(--g) 8px; scroll-padding: 0 var(--g);
+        overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
+    }
+    .compare-grid::-webkit-scrollbar { display: none; }
+    .compare-col { scroll-snap-align: start; min-width: 0; padding: 12px; border-radius: 16px; }
+    .compare-col .input, .compare-col .cs-trigger { height: 42px; padding: 0 10px; gap: 6px; margin-bottom: 10px; font-size: 14px; }
+    /* HP: pilihan model memakai daftar bawaan HP (tidak terpotong oleh area geser), font 16px agar iPhone tidak zoom */
+    .compare-col select.input { -webkit-appearance: none; appearance: none; padding: 0 28px 0 10px; font-size: 16px; text-overflow: ellipsis;
+        background: var(--white) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%236b7280%27 stroke-width=%271.8%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27m6 9 6 6 6-6%27/%3E%3C/svg%3E") no-repeat right 8px center / 18px; }
+    .compare-col .ratio-wide { margin: 4px 0 6px; }
+    .compare-col h3 { margin: 0 0 2px; font-size: 16px; line-height: 1.25; }
+    .compare-col .price { margin: 0 0 8px; font-size: 14.5px; font-weight: 600; }
+    .compare-specs { margin-bottom: 14px; }
+    .compare-specs div { flex-direction: column; gap: 1px; padding: 8px 0; font-size: 13.5px; }
+    .compare-specs dt { font-size: 11.5px; }
+    .compare-specs dd { text-align: left; }
+    .compare-col .btn { padding: 0 8px; font-size: 13px; }
+    .compare-empty { height: 150px; font-size: 13px; text-align: center; }
+}
+@media (max-width: 560px) { .compare-grid { --g: 16px; } }

@@ -8,7 +8,7 @@ $categories = array_values(array_unique(array_column($models, 'category')));
 <section class="hero" data-slider>
     <?php foreach ($c['hero'] as $i => $h): ?>
         <div class="hero-slide<?= $i === 0 ? ' is-active' : '' ?>">
-            <?= img($h['image'], $h['title'], 'hero-img') ?>
+            <?= hero_img($h['image'], $h['title'], 'hero-img', $i === 0) ?>
             <div class="hero-overlay"></div>
             <div class="container hero-content">
                 <span class="eyebrow"><?= e($h['eyebrow']) ?></span>

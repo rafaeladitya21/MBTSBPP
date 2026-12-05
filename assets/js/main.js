@@ -13,7 +13,9 @@ const CHEVRON = '<svg class="cs-chev" width="18" height="18" viewBox="0 0 24 24"
 const CHECK = '<svg class="cs-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 let csOpen = null;
 const enhanceSelect = sel => {
-    if (sel.dataset.native !== undefined || sel.multiple || sel.closest('.cs')) return;
+    // data-native = selalu pakai pilihan bawaan HP/browser; data-native="mobile" = hanya di layar kecil
+    const nat = sel.dataset.native;
+    if ((nat !== undefined && (nat !== 'mobile' || matchMedia('(max-width: 860px)').matches)) || sel.multiple || sel.closest('.cs')) return;
     const wrap = document.createElement('div');
     wrap.className = 'cs' + (sel.classList.contains('input-sm') ? ' cs-sm' : '');
     const btn = document.createElement('button');
@@ -1014,3 +1016,207 @@ $$('[data-credit]').forEach(box => {
         frame.addEventListener('pointerleave', () => { el.classList.remove('is-hover'); set(.5, .5); });
     });
 })();
+
+/* ---------- Pratinjau 360° (detail model) ----------
+   Eksterior: frame putar sendiri (geser kiri/kanan + inersia, tombol, panah keyboard).
+   Interior : panorama resmi dimuat ke iframe hanya saat tombol "Masuk ke kabin" ditekan (hemat kuota HP).
+   Foto     : galeri sudut untuk model yang belum punya versi 360°. */
+$$('[data-p360]').forEach(sec => {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stage = $('[data-p360-stage]', sec);
+    const tabs = $$('[data-p360-tab]', sec), views = $$('[data-p360-view]', sec), ind = $('.p360-seg-ind', sec);
+
+    // tab Eksterior / Interior + indikator yang bergeser
+    const placeInd = () => {
+        const on = tabs.find(t => t.classList.contains('is-on'));
+        if (!on || !ind) return;
+        ind.style.width = on.offsetWidth + 'px';
+        ind.style.transform = `translateX(${on.offsetLeft}px)`;
+    };
+    tabs.forEach(t => t.addEventListener('click', () => {
+        if (t.classList.contains('is-on')) return;
+        tabs.forEach(x => { const on = x === t; x.classList.toggle('is-on', on); x.setAttribute('aria-selected', on); });
+        views.forEach(v => {
+            const on = v.dataset.p360View === t.dataset.p360Tab;
+            v.hidden = !on; v.classList.toggle('is-on', on);
+            if (on && !calm) v.animate?.([{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)' });
+        });
+        placeInd();
+    }));
+    placeInd();
+    addEventListener('resize', placeInd);
+    document.fonts?.ready.then(placeInd);
+    if (tabs.length < 2) stage.classList.add('is-single');
+
+    // layar penuh (overlay CSS: jalan juga di iPhone yang tidak mendukung Fullscreen API)
+    const fullBtn = $('[data-p360-full]', sec);
+    const setFull = on => {
+        stage.classList.toggle('is-full', on);
+        document.documentElement.classList.toggle('p360-lock', on);
+        fullBtn.setAttribute('aria-label', on ? 'Tutup layar penuh' : 'Layar penuh');
+        requestAnimationFrame(placeInd);
+    };
+    fullBtn?.addEventListener('click', () => setFull(!stage.classList.contains('is-full')));
+    addEventListener('keydown', e => { if (e.key === 'Escape' && stage.classList.contains('is-full')) setFull(false); });
+
+    /* --- Eksterior: putar 360° --- */
+    $$('[data-p360-spin]', sec).forEach(box => {
+        // dua set frame: HD (laptop/PC, layar penuh) & ringan (HP). Dipilih dari lebar tampilan × kepadatan layar.
+        const hd = JSON.parse(box.dataset.p360Spin), n = hd.length;
+        const sd = box.dataset.p360Small ? JSON.parse(box.dataset.p360Small) : hd;
+        const want = () => box.clientWidth * Math.min(2, devicePixelRatio || 1) > 1000 ? hd : sd;
+        let urls = sd;
+        const view = box.closest('[data-p360-view]'), img = $('img', box);
+        const degEl = $('[data-p360-deg]', view), prog = $('[data-p360-prog]', view);
+        let pos = 0, shown = 0, loaded = false, ready = false, touched = false, raf = 0;
+
+        // Setelah semua frame termuat, gambar lewat <canvas>: frame sudah ter-decode sehingga putaran mulus tanpa kedip.
+        // Sebelum itu (atau kalau canvas gagal) cukup ganti src <img>.
+        const frames = [];
+        let cv = null, ctx = null;
+        const draw = i => {
+            const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+            if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+            const im = frames[i], s = Math.min(cv.width / im.naturalWidth, cv.height / im.naturalHeight);
+            const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+            ctx.clearRect(0, 0, cv.width, cv.height);
+            ctx.drawImage(im, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+        };
+        const useCanvas = () => {
+            if (frames.some(f => !f.naturalWidth)) return;
+            cv = document.createElement('canvas');
+            cv.setAttribute('aria-hidden', 'true');
+            ctx = cv.getContext('2d');
+            if (!ctx) { cv = null; return; }
+            box.appendChild(cv);
+            img.hidden = true;
+            draw(shown);
+            new ResizeObserver(() => { draw(shown); if (urls !== hd && want() === hd) upgrade(); }).observe(cv);
+        };
+        // tampilan membesar (mis. layar penuh): muat set HD di latar, tukar setelah semua siap
+        let upgrading = false;
+        const upgrade = () => {
+            if (upgrading) return; upgrading = true;
+            const next = []; let done = 0;
+            hd.forEach((u, i) => {
+                const im = new Image();
+                im.onload = im.onerror = () => {
+                    if (++done < n || next.some(f => !f.naturalWidth)) return;
+                    next.forEach((f, k) => { frames[k] = f; });
+                    urls = hd; draw(shown);
+                };
+                im.src = u; next[i] = im;
+            });
+        };
+
+        const render = () => {
+            const i = ((Math.round(pos) % n) + n) % n;
+            if (i !== shown) {
+                if (ctx) { shown = i; draw(i); }
+                // frame belum termuat (koneksi lambat): tahan frame sekarang, jangan sampai mobil hilang
+                else if (frames[i]?.naturalWidth) { shown = i; img.removeAttribute('srcset'); img.src = urls[i]; }
+            }
+            const a = Math.round((((pos % n) + n) % n) / n * 360) % 360;
+            view.style.setProperty('--a', a);
+            degEl.textContent = String(a).padStart(3, '0') + '°';
+            box.setAttribute('aria-valuenow', a);
+        };
+        // animasi pos → target (untuk intro & tombol)
+        const tween = (to, ms, ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2) => {
+            cancelAnimationFrame(raf);
+            const from = pos, t0 = performance.now();
+            const step = () => { const now = performance.now();
+                const t = Math.min(1, Math.max(0, (now - t0) / ms));
+                pos = from + (to - from) * ease(t); render();
+                if (t < 1) raf = requestAnimationFrame(step);
+            };
+            raf = requestAnimationFrame(step);
+        };
+        const touch = () => { if (!touched) { touched = true; view.classList.add('is-touched'); } };
+
+        // muat semua frame saat mendekati layar, lalu putar sekali sebagai petunjuk
+        const load = () => {
+            if (loaded) return; loaded = true;
+            urls = want();
+            let done = 0;
+            urls.forEach((u, i) => {
+                const im = new Image();
+                const fin = () => {
+                    prog.style.transform = `scaleX(${++done / n})`;
+                    if (done === n) { useCanvas(); ready = true; view.classList.add('is-ready'); maybeIntro(); }
+                };
+                im.onload = () => { im.decode?.().catch(() => {}); fin(); };   // decode di latar, tidak ditunggu
+                im.onerror = fin;
+                im.src = u;
+                frames[i] = im;
+            });
+        };
+        let visible = false, introDone = false;
+        const maybeIntro = () => {
+            if (!ready || !visible || introDone || touched || calm) return;
+            introDone = true;
+            setTimeout(() => { if (!touched) tween(pos + n, 2600); }, 250);
+        };
+        new IntersectionObserver(([en]) => { if (en.isIntersecting) load(); }, { rootMargin: '400px 0px' }).observe(box);
+        new IntersectionObserver(([en]) => { visible = en.isIntersecting; maybeIntro(); }, { threshold: .6 }).observe(box);
+
+        // geser (mouse & sentuh). touch-action: pan-y → gulir halaman ke atas/bawah tetap jalan di HP
+        let drag = null, vel = 0, lastX = 0, lastT = 0;
+        box.addEventListener('pointerdown', e => {
+            if (e.button) return;
+            cancelAnimationFrame(raf); load(); touch();
+            drag = { x: e.clientX, p: pos }; vel = 0; lastX = e.clientX; lastT = performance.now();
+            try { box.setPointerCapture(e.pointerId); } catch {}
+            box.classList.add('is-drag');
+        });
+        box.addEventListener('pointermove', e => {
+            if (!drag) return;
+            const perFrame = Math.max(14, box.clientWidth / n * .85);  // satu lebar layar ≈ satu putaran
+            pos = drag.p + (e.clientX - drag.x) / perFrame;
+            const now = performance.now(), dt = Math.max(1, now - lastT);
+            vel = vel * .6 + ((e.clientX - lastX) / perFrame / dt) * .4;
+            lastX = e.clientX; lastT = now;
+            render();
+        });
+        const end = () => {
+            if (!drag) return;
+            drag = null; box.classList.remove('is-drag');
+            if (calm || Math.abs(vel) < .002) return;
+            // inersia: putaran melambat perlahan setelah dilepas
+            let t0 = performance.now();
+            const glide = () => { const now = performance.now();
+                const dt = Math.max(0, now - t0); t0 = Math.max(t0, now);
+                pos += vel * dt; vel *= Math.pow(.93, dt / 16); render();
+                if (Math.abs(vel) > .0015) raf = requestAnimationFrame(glide);
+            };
+            raf = requestAnimationFrame(glide);
+        };
+        box.addEventListener('pointerup', end);
+        box.addEventListener('pointercancel', end);
+        box.addEventListener('keydown', e => {
+            const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            if (!d) return;
+            e.preventDefault(); touch(); load(); tween(Math.round(pos) + d, 220);
+        });
+        $$('[data-p360-step]', view).forEach(b => b.addEventListener('click', () => {
+            touch(); load();
+            tween(Math.round(pos) + Math.max(1, Math.round(n / 8)) * +b.dataset.p360Step, 520);
+        }));
+        render();
+    });
+
+    /* --- Interior: panorama resmi, dimuat sesuai permintaan --- */
+    $$('[data-p360-pano]', sec).forEach(box => {
+        $('[data-p360-enter]', box).addEventListener('click', () => {
+            if (box.classList.contains('is-live')) return;
+            const f = document.createElement('iframe');
+            f.className = 'p360-frame';
+            f.title = 'Panorama interior 360 derajat';
+            f.allow = 'fullscreen; gyroscope; accelerometer; xr-spatial-tracking';
+            f.addEventListener('load', () => box.classList.add('is-loaded'));
+            f.src = box.dataset.p360Pano;
+            box.appendChild(f);
+            box.classList.add('is-live');
+        });
+    });
+});
