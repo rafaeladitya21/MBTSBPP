@@ -5,14 +5,18 @@ $salesWa = 'https://wa.me/' . $SITE['whatsapp'] . '?text=' . rawurlencode('Halo 
 ?>
 <section class="section sales-profile" data-reveal>
     <div class="container sales-grid">
-        <div class="sales-portrait rv rv-left" data-tilt>
+        <div class="sales-portrait" data-tilt>
+            <span class="sales-dots" aria-hidden="true"></span>
+            <span class="sales-outline" aria-hidden="true"></span>
             <div class="sales-frame">
                 <?= img($s['photo'], $s['name'] . ' – ' . $s['role'], 'sales-photo') ?>
                 <span class="sales-shine" aria-hidden="true"></span>
-            </div>        </div>
+                <span class="sales-curtain" aria-hidden="true"></span>
+            </div>
+        </div>
         <div class="sales-info">
             <span class="eyebrow rv">Sales Consultant Anda</span>
-            <h2 class="rv"><?= e($s['name']) ?> <span class="sales-badge"><?= icon('badge-check', 22) ?></span></h2>
+            <h2 class="rv"><?= e($s['name']) ?> <span class="sales-badge" title="Terverifikasi"><svg viewBox="0 0 24 24" width="26" height="26" role="img" aria-label="Terverifikasi"><path fill="#0095f6" d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m8.6 12.2 2.3 2.3 4.6-4.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h2>
             <p class="sales-role rv"><?= e($s['role']) ?></p>
             <p class="muted rv"><?= e($s['bio']) ?></p>
             <ul class="sales-contact rv">

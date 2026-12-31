@@ -1,5 +1,15 @@
 <?php
-$sent = $_SERVER['REQUEST_METHOD'] === 'POST' && trim($_POST['nama'] ?? '') !== '';
+// Kiriman form disimpan ke Pesan Masuk di /app, lalu pindah ke ?terkirim=1 (refresh tidak mengirim ulang)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && trim($_POST['nama'] ?? '') !== '') {
+    if (!form_is_spam()) {
+        save_message('kontak', $_POST['nama'], $_POST['telepon'] ?? '', $_POST['email'] ?? '', [
+            'Topik' => $_POST['topik'] ?? '', 'Pesan' => $_POST['pesan'] ?? '',
+        ]);
+    }
+    header('Location: ' . url('hubungi-kami') . '?terkirim=1', true, 303);
+    exit;
+}
+$sent = isset($_GET['terkirim']);
 $topik = $_GET['topik'] ?? '';
 $topics = ['Konsultasi Pembelian', 'Pengajuan Kredit', 'Booking Servis', 'Karir', 'Lainnya'];
 if ($topik && !in_array($topik, $topics, true)) array_unshift($topics, $topik);
@@ -20,14 +30,16 @@ if ($topik && !in_array($topik, $topics, true)) array_unshift($topics, $topik);
             </div>
         <?php else: ?>
             <form method="post" class="form-card">
+                <input type="hidden" name="_t" value="<?= time() ?>">
+                <label class="hp-field" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
                 <div class="form-grid">
-                    <label class="field"><span>Nama</span><input class="input" name="nama" required></label>
-                    <label class="field"><span>No. telepon</span><input class="input" type="tel" name="telepon" required></label>
-                    <label class="field full"><span>Email</span><input class="input" type="email" name="email" required></label>
+                    <label class="field"><span>Nama</span><input class="input" name="nama" autocomplete="name" placeholder="Nama lengkap" required></label>
+                    <label class="field"><span>No. telepon</span><input class="input" type="tel" name="telepon" autocomplete="tel" placeholder="08xx-xxxx-xxxx" required></label>
+                    <label class="field full"><span>Email</span><input class="input" type="email" name="email" autocomplete="email" placeholder="nama@email.com" required></label>
                     <label class="field full"><span>Topik</span>
                         <select class="input" name="topik"><?php foreach ($topics as $t): ?><option<?= $t === $topik ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select>
                     </label>
-                    <label class="field full"><span>Pesan</span><textarea class="input" name="pesan" rows="5" required></textarea></label>
+                    <label class="field full"><span>Pesan</span><textarea class="input" name="pesan" rows="5" placeholder="Tulis pertanyaan Anda, mis. harga & promo Xpander bulan ini" required></textarea></label>
                 </div>
                 <button class="btn btn-primary mt">Kirim Pesan</button>
             </form>

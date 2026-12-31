@@ -24,7 +24,7 @@ $link = url('model/' . $m['slug']);
 
         <dl class="model-terms">
             <div><dt>DP mulai</dt><dd><?= $m['dp'] ? e($m['dp']) : 'Hubungi kami' ?></dd></div>
-            <div><dt>Cicilan</dt><dd><?= $m['installment'] ? e($m['installment']) . '/bln' : 'Call' ?></dd></div>
+            <div><dt>Cicilan</dt><dd><?= $m['installment'] ? e($m['installment']) . '/bln' : 'Tanya sales' ?></dd></div>
         </dl>
 
         <?php if ($m['promo']): ?><p class="promo-tag"><?= e($m['promo']) ?></p><?php endif; ?>

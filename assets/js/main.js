@@ -595,25 +595,27 @@ $$('[data-cust-carousel]').forEach(root => {
     let cur = 0, elapsed = 0, last = 0;
     let hover = false, offscreen = false, lbOpen = false;
 
-    // posisi tiap slide relatif ke slide tengah (jarak melingkar terpendek)
+    // Tumpukan kartu: d = jarak ke foto depan (melingkar). d<0 = sudah lewat (terlempar ke kiri, hilang).
     const LAYOUT = {
-        0: { x: 0,    s: 1,   ry: 0,  z: 0,    op: 1,   br: 1,   zi: 10 },
-        1: { x: 74,   s: .8,  ry: 16, z: -120, op: .9,  br: .55, zi: 9 },
-        2: { x: 132,  s: .62, ry: 24, z: -240, op: .5,  br: .35, zi: 8 },
-        3: { x: 170,  s: .5,  ry: 28, z: -320, op: 0,   br: .3,  zi: 7 },
+        '-1': { x: -40, y: 0, r: -4, s: .98, op: 0, dim: 0,   zi: 11 },
+        0:    { x: 0,   y: 0, r: 0,  s: 1,   op: 1, dim: 0,   zi: 10 },
+        1:    { x: 7,   y: 0, r: 0,  s: .94, op: 1, dim: .55, zi: 9 },
+        2:    { x: 13,  y: 0, r: 0,  s: .88, op: 1, dim: .75, zi: 8 },
+        3:    { x: 17,  y: 0, r: 0,  s: .82, op: 0, dim: .85, zi: 7 },
     };
+    const progress = $('[data-cg-progress]', root);
     const render = () => {
         slides.forEach((el, i) => {
             let d = i - cur;
             if (d > n / 2) d -= n;
             if (d < -n / 2) d += n;
-            const L = LAYOUT[Math.min(Math.abs(d), 3)], sign = Math.sign(d);
-            el.style.setProperty('--x', sign * L.x + '%');
+            const L = d < 0 ? { ...LAYOUT['-1'], zi: d === -1 ? 11 : 6 } : LAYOUT[Math.min(d, 3)];
+            el.style.setProperty('--x', L.x + '%');
+            el.style.setProperty('--y', L.y + '%');
+            el.style.setProperty('--r', L.r + 'deg');
             el.style.setProperty('--s', L.s);
-            el.style.setProperty('--ry', -sign * L.ry + 'deg');
-            el.style.setProperty('--z', L.z + 'px');
             el.style.setProperty('--op', L.op);
-            el.style.setProperty('--br', L.br);
+            el.style.setProperty('--dim', L.dim);
             el.style.setProperty('--zi', L.zi);
             el.classList.toggle('is-center', d === 0);
             el.setAttribute('aria-hidden', d === 0 ? 'false' : 'true');
@@ -631,6 +633,7 @@ $$('[data-cust-carousel]').forEach(root => {
             elapsed += dt;
             if (elapsed >= DELAY) go(cur + 1);
         }
+        if (progress) progress.style.setProperty('--p', reduced ? 0 : Math.min(1, elapsed / DELAY).toFixed(4));
         requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -996,24 +999,39 @@ $$('[data-credit]').forEach(box => {
     });
 
     if (calm || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    /* Gerak halus: posisi kursor jadi "target", nilai yang tampil mengejar target tiap frame
+       (seperti per pegas), jadi tidak patah-patah walau mouse digerakkan cepat. */
     $$('[data-tilt]').forEach(el => {
-        const frame = $('.sales-frame', el) || el;
-        let raf = 0;
-        const set = (x, y) => {
-            cancelAnimationFrame(raf);
-            raf = requestAnimationFrame(() => {
-                el.style.setProperty('--mx', x.toFixed(3));
-                el.style.setProperty('--my', y.toFixed(3));
-                el.style.setProperty('--ry', ((x - .5) * 8).toFixed(2) + 'deg');
-                el.style.setProperty('--rx', ((.5 - y) * 8).toFixed(2) + 'deg');
-            });
+        const cur = { x: .5, y: .5, z: 0 }, tgt = { x: .5, y: .5, z: 0 };
+        const clamp = v => Math.min(1, Math.max(0, v));
+        let raf = 0, last = 0;
+        const tick = now => {
+            const dt = Math.min(64, now - (last || now)); last = now;
+            const k = 1 - Math.pow(1 - .12, dt / 16.67);          // sama halusnya di layar 60Hz maupun 120Hz
+            let moving = false;
+            for (const p of ['x', 'y', 'z']) {
+                const d = tgt[p] - cur[p];
+                cur[p] = Math.abs(d) < .0005 ? tgt[p] : cur[p] + d * k;
+                if (cur[p] !== tgt[p]) moving = true;
+            }
+            el.style.setProperty('--mx', cur.x.toFixed(4));
+            el.style.setProperty('--my', cur.y.toFixed(4));
+            el.style.setProperty('--ry', ((cur.x - .5) * 9).toFixed(3) + 'deg');
+            el.style.setProperty('--rx', ((.5 - cur.y) * 9).toFixed(3) + 'deg');
+            el.style.setProperty('--z', cur.z.toFixed(4));
+            raf = moving ? requestAnimationFrame(tick) : 0;
+            if (!moving) last = 0;
         };
-        frame.addEventListener('pointerenter', () => el.classList.add('is-hover'));
-        frame.addEventListener('pointermove', e => {
-            const r = frame.getBoundingClientRect();
-            set((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+        const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
+        // ukur dari wadah yang diam (bukan foto yang sedang miring) agar tidak bergetar di tepi
+        el.addEventListener('pointerenter', () => { el.classList.add('is-hover'); tgt.z = 1; kick(); });
+        el.addEventListener('pointermove', e => {
+            const r = el.getBoundingClientRect();
+            tgt.x = clamp((e.clientX - r.left) / r.width);
+            tgt.y = clamp((e.clientY - r.top) / r.height);
+            kick();
         });
-        frame.addEventListener('pointerleave', () => { el.classList.remove('is-hover'); set(.5, .5); });
+        el.addEventListener('pointerleave', () => { el.classList.remove('is-hover'); tgt.x = tgt.y = .5; tgt.z = 0; kick(); });
     });
 })();
 
@@ -1220,3 +1238,630 @@ $$('[data-p360]').forEach(sec => {
         });
     });
 });
+
+/* ---------- Berita: muncul saat discroll, progress baca, lightbox, salin link ---------- */
+(() => {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const items = $$('[data-nw-reveal]');
+    if (items.length && !calm && 'IntersectionObserver' in window) {
+        const io = new IntersectionObserver(ens => ens.forEach(en => {
+            if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); }
+        }), { threshold: .15, rootMargin: '0px 0px -40px 0px' });
+        items.forEach(el => { el.classList.add('nw-will'); io.observe(el); });
+    }
+
+    const bar = $('[data-nw-progress]'), art = $('.nw-article');
+    if (bar && art) {
+        let raf = 0;
+        const upd = () => {
+            raf = 0;
+            const r = art.getBoundingClientRect();
+            const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight)));
+            bar.style.setProperty('--p', p.toFixed(4));
+        };
+        addEventListener('scroll', () => { raf ||= requestAnimationFrame(upd); }, { passive: true });
+        upd();
+    }
+
+    $$('[data-nw-copy]').forEach(btn => btn.addEventListener('click', async () => {
+        const label = $('span', btn), old = label.textContent;
+        try { await navigator.clipboard.writeText(btn.dataset.nwCopy); label.textContent = 'Link tersalin'; }
+        catch { prompt('Salin link berita ini:', btn.dataset.nwCopy); return; }
+        btn.classList.add('is-done');
+        setTimeout(() => { label.textContent = old; btn.classList.remove('is-done'); }, 2000);
+    }));
+
+    const lb = $('[data-nw-lightbox]'), photos = window.NW_PHOTOS || [];
+    if (!lb || !photos.length) return;
+    const img = $('img', lb), count = $('[data-nw-count]', lb);
+    let cur = 0, lastFocus = null;
+    const show = i => {
+        cur = (i + photos.length) % photos.length;
+        img.style.opacity = 0;
+        const pre = new Image();
+        pre.onload = pre.onerror = () => { img.src = photos[cur]; img.style.opacity = 1; };
+        pre.src = photos[cur];
+        count.textContent = photos.length > 1 ? `${cur + 1} / ${photos.length}` : '';
+    };
+    const open = i => { lastFocus = document.activeElement; lb.hidden = false; document.body.style.overflow = 'hidden'; show(i); $('[data-nw-close]', lb).focus(); };
+    const close = () => { lb.hidden = true; document.body.style.overflow = ''; lastFocus?.focus(); };
+    $$('[data-nw-open]').forEach(b => b.addEventListener('click', () => open(+b.dataset.nwOpen)));
+    $('[data-nw-close]', lb).addEventListener('click', close);
+    $('[data-nw-prev]', lb)?.addEventListener('click', () => show(cur - 1));
+    $('[data-nw-next]', lb)?.addEventListener('click', () => show(cur + 1));
+    lb.addEventListener('click', e => { if (e.target === lb) close(); });
+    addEventListener('keydown', e => {
+        if (lb.hidden) return;
+        if (e.key === 'Escape') close();
+        if (e.key === 'ArrowLeft') show(cur - 1);
+        if (e.key === 'ArrowRight') show(cur + 1);
+    });
+    let sx = null;
+    lb.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+    lb.addEventListener('touchend', e => {
+        if (sx === null) return;
+        const dx = e.changedTouches[0].clientX - sx; sx = null;
+        if (Math.abs(dx) > 50) show(cur + (dx < 0 ? 1 : -1));
+    });
+})();
+
+/* ---------- Kelola berita ----------
+   Login (lihat password), cari, konfirmasi hapus, dan editor:
+   foto (kompres di browser, seret untuk urut, sampul), tombol format, pratinjau,
+   daftar cek, pratinjau kartu, simpan otomatis (draf), upload dengan progres. */
+(() => {
+    const eye = $('[data-na-eye]');
+    if (eye) eye.addEventListener('click', () => {
+        const inp = $('[data-na-pass]'), show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        eye.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+        inp.focus();
+    });
+
+    const search = $('[data-na-search]');
+    if (search) search.addEventListener('input', () => {
+        const q = search.value.trim().toLowerCase();
+        let shown = 0;
+        $$('[data-na-item]').forEach(it => { const ok = it.dataset.naItem.includes(q); it.hidden = !ok; shown += ok; });
+        $('[data-na-noresult]').hidden = shown > 0;
+    });
+
+    $$('[data-na-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.naConfirm)) e.preventDefault(); }));
+    $$('[data-na-autosize]').forEach(t => {
+        const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+        t.addEventListener('input', fit); fit();
+    });
+
+    /* ===== Kecilkan foto di browser (dipakai editor berita & galeri) ===== */
+    const shrink = async file => {
+        const MAX = 2000;
+        let src;
+        try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+        catch {
+            try { src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(file); }); }
+            catch { return /^image\/(jpeg|png|webp)$/.test(file.type) ? file : null; }
+        }
+        const w = src.width, h = src.height, k = Math.min(1, MAX / Math.max(w, h));
+        const c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(src, 0, 0, c.width, c.height);
+        let blob = await new Promise(r => c.toBlob(r, 'image/webp', .85));
+        if (!blob || blob.type !== 'image/webp') {
+            ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+            blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .86));
+        }
+        if (!blob) return file;
+        if (k === 1 && blob.size >= file.size && /^image\/(jpeg|webp)$/.test(file.type)) return file;
+        return new File([blob], file.name.replace(/\.[^.]+$/, '') + (blob.type === 'image/webp' ? '.webp' : '.jpg'), { type: blob.type });
+    };
+
+    /* ===== Galeri Customer (tab di kelola berita) ===== */
+    const toast = (msg, err) => {
+        let t = $('.na-toast');
+        if (!t) { t = document.createElement('div'); t.className = 'na-toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+        t.textContent = msg; t.classList.toggle('is-err', !!err); t.classList.add('is-show');
+        clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('is-show'), 2600);
+    };
+    const inlinePost = async (formEl, act) => {
+        const fd = new FormData(formEl); fd.set('act', act);
+        const r = await fetch(location.href, { method: 'POST', body: fd, headers: { 'X-NA-Inline': '1' } });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.msg || 'Gagal');
+        return j;
+    };
+    $$('[data-ga-item]').forEach(item => {
+        const cap = $('[data-ga-caption]', item), box = cap.parentElement;
+        cap.addEventListener('input', () => { box.classList.toggle('is-changed', cap.value.trim() !== cap.dataset.orig); box.classList.remove('is-saved'); });
+        item.addEventListener('submit', async e => {
+            e.preventDefault();
+            const act = e.submitter?.value || 'g_caption';
+            if (act === 'g_caption' && cap.value.trim() === cap.dataset.orig) return;
+            if (act === 'g_delete' && !confirm('Hapus foto ini dari Galeri Customer?')) return;
+            try {
+                const j = await inlinePost(item, act);
+                if (act === 'g_first') { location.reload(); return; }
+                if (act === 'g_delete') { item.classList.add('is-gone'); setTimeout(() => item.remove(), 300); }
+                if (act === 'g_caption') {
+                    $('[data-ga-filename]', item).value = j.file;
+                    cap.dataset.orig = cap.value.trim();
+                    box.classList.remove('is-changed'); box.classList.add('is-saved');
+                }
+                toast(j.msg);
+            } catch (err) { toast(err.message || 'Gagal. Coba lagi.', true); }
+        });
+    });
+
+    const gUp = $('[data-ga-upload]');
+    if (gUp) {
+        const gIn = $('[data-ga-file]', gUp), gDrop = $('[data-ga-drop]', gUp), queue = $('[data-ga-queue]', gUp);
+        const thumbsBox = $('[data-ga-thumbs]', gUp), qtext = $('[data-ga-qtext]', gUp), send = $('[data-ga-send]', gUp);
+        const items = new Map();   // elemen -> File siap kirim (null = sedang dikecilkan)
+        let gBusy = 0, sending = false;
+        const refreshQ = () => {
+            queue.hidden = !items.size;
+            qtext.textContent = gBusy ? `Menyiapkan ${gBusy} foto…` : `${items.size} foto siap diunggah`;
+            send.disabled = !!gBusy || !items.size;
+        };
+        const add = files => [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name)).forEach(f => {
+            const el = document.createElement('div');
+            el.className = 'na-ph is-busy';
+            el.innerHTML = `<img src="${URL.createObjectURL(f)}" alt=""><button type="button" aria-label="Batalkan foto ini">×</button>`;
+            thumbsBox.append(el); items.set(el, null); gBusy++; refreshQ();
+            shrink(f).then(out => {
+                gBusy--;
+                if (!items.has(el)) { refreshQ(); return; }
+                if (!out) { items.delete(el); el.remove(); toast(`"${f.name}" tidak bisa dibaca.`, true); }
+                else { items.set(el, out); el.classList.remove('is-busy'); }
+                refreshQ();
+            });
+        });
+        gIn.addEventListener('change', () => { add(gIn.files); gIn.value = ''; });
+        ['dragenter', 'dragover'].forEach(t => gDrop.addEventListener(t, e => { e.preventDefault(); gDrop.classList.add('is-over'); }));
+        ['dragleave', 'drop'].forEach(t => gDrop.addEventListener(t, () => gDrop.classList.remove('is-over')));
+        gDrop.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer?.files.length) add(e.dataTransfer.files); });
+        thumbsBox.addEventListener('click', e => { const el = e.target.closest('.na-ph'); if (e.target.closest('button') && el) { items.delete(el); el.remove(); refreshQ(); } });
+        $('[data-ga-cancel]', gUp).addEventListener('click', () => { items.clear(); thumbsBox.innerHTML = ''; refreshQ(); });
+
+        gUp.addEventListener('submit', e => {
+            e.preventDefault();
+            if (gBusy || !items.size) return;
+            const fd = new FormData();
+            fd.set('act', 'g_upload'); fd.set('csrf', gUp.elements.csrf.value);
+            // foto pertama di antrean = paling depan di galeri (dikirim terakhir = waktu file paling baru)
+            const files = [...items.values()].filter(Boolean).reverse();
+            files.forEach(f => fd.append('photos[]', f, f.name));
+            const prog = $('[data-ga-progress]', gUp), bar = $('[data-ga-bar]', gUp), ptext = $('[data-ga-ptext]', gUp);
+            prog.hidden = false; send.disabled = true; sending = true; $('span', send).textContent = 'Mengunggah…';
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', location.href);
+            xhr.setRequestHeader('X-NA-Ajax', '1');
+            xhr.upload.onprogress = ev => {
+                if (!ev.lengthComputable) return;
+                const pc = Math.round(ev.loaded / ev.total * 100);
+                bar.style.width = pc + '%';
+                ptext.textContent = pc < 100 ? `Mengunggah ${files.length} foto… ${pc}%` : 'Memproses…';
+            };
+            const fail = () => { sending = false; prog.hidden = true; send.disabled = false; $('span', send).textContent = 'Unggah ke galeri'; toast('Gagal mengunggah. Periksa koneksi lalu coba lagi.', true); };
+            xhr.onload = () => { try { const j = JSON.parse(xhr.responseText); if (j.redirect) { location.href = j.redirect; return; } } catch { } fail(); };
+            xhr.onerror = fail;
+            xhr.send(fd);
+        });
+        addEventListener('beforeunload', e => { if (items.size && !sending) { e.preventDefault(); e.returnValue = ''; } });
+    }
+
+    const form = $('[data-na-form]');
+    if (!form) return;
+    const grid = $('[data-na-photos]', form), drop = $('[data-na-drop]', form), input = $('[data-na-file]', form);
+    const status = $('[data-na-status]', form), orderIn = $('[data-na-order]', form);
+    const F = name => $(`[data-na-field="${name}"]`, form);
+    const ICON = p => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+    const I = {
+        star: ICON('<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>'),
+        left: ICON('<path d="m15 18-6-6 6-6"/>'), right: ICON('<path d="m9 18 6-6-6-6"/>'),
+        del: ICON('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>'),
+    };
+    const pending = new Map();   // elemen tile -> File (foto baru siap kirim)
+    let busy = 0, dirty = false;
+    const tiles = () => $$('.na-ph', grid);
+
+    /* ===== Foto ===== */
+    const newTile = url => {
+        const el = document.createElement('div');
+        el.className = 'na-ph is-new is-busy';
+        el.draggable = true;
+        el.innerHTML = `<img src="${url}" alt="" draggable="false"><span class="na-cover-tag">${I.star} Sampul</span><div class="na-ph-tools">`
+            + `<button type="button" data-na-move="-1" aria-label="Geser ke kiri">${I.left}</button>`
+            + `<button type="button" data-na-cover class="na-ph-cover">${I.star} Jadikan sampul</button>`
+            + `<button type="button" data-na-move="1" aria-label="Geser ke kanan">${I.right}</button>`
+            + `<button type="button" data-na-remove class="is-del" aria-label="Hapus foto">${I.del}</button></div>`;
+        return el;
+    };
+    const say = t => { status.textContent = t; };
+    const photoInfo = () => {
+        const n = [...pending.values()].filter(Boolean).length;
+        say(busy ? `Menyiapkan ${busy} foto…` : n ? `${n} foto baru akan diunggah saat disimpan.` : '');
+    };
+    const addFiles = files => {
+        [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name)).forEach(f => {
+            const el = newTile(URL.createObjectURL(f));
+            pending.set(el, null);
+            drop.before(el);
+            busy++; photoInfo(); changed();
+            shrink(f).then(out => {
+                busy--;
+                if (!out) { pending.delete(el); el.remove(); say(`"${f.name}" tidak bisa dibaca. Gunakan foto JPG / PNG / WEBP.`); changed(); return; }
+                pending.set(el, out);
+                el.classList.remove('is-busy');
+                photoInfo();
+            });
+        });
+    };
+    input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
+    ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); drop.classList.add('is-over'); } }));
+    ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('is-over')));
+    drop.addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+    // foto juga bisa dijatuhkan di mana saja di kotak foto
+    grid.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+    grid.addEventListener('drop', e => { if (e.dataTransfer?.files.length && !e.target.closest('.na-drop')) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+
+    grid.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        const el = b.closest('.na-ph');
+        if (b.matches('[data-na-remove]')) { pending.delete(el); el.remove(); photoInfo(); }
+        else if (b.matches('[data-na-cover]')) grid.prepend(el);
+        else if (b.dataset.naMove) {
+            const all = tiles(), j = all.indexOf(el) + +b.dataset.naMove;
+            if (j < 0 || j >= all.length) return;
+            +b.dataset.naMove < 0 ? all[j].before(el) : all[j].after(el);
+        }
+        changed();
+    });
+    // seret untuk mengubah urutan (komputer)
+    let dragEl = null;
+    grid.addEventListener('dragstart', e => {
+        dragEl = e.target.closest('.na-ph'); if (!dragEl) return;
+        e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', '');
+        requestAnimationFrame(() => dragEl?.classList.add('is-drag'));
+    });
+    grid.addEventListener('dragover', e => {
+        if (!dragEl) return;
+        e.preventDefault();
+        const over = e.target.closest('.na-ph');
+        tiles().forEach(t => t.classList.toggle('is-over', t === over && t !== dragEl));
+    });
+    grid.addEventListener('drop', e => {
+        if (!dragEl) return;
+        e.preventDefault();
+        const over = e.target.closest('.na-ph');
+        if (over && over !== dragEl) {
+            const all = tiles();
+            all.indexOf(dragEl) < all.indexOf(over) ? over.after(dragEl) : over.before(dragEl);
+            changed();
+        }
+    });
+    grid.addEventListener('dragend', () => { dragEl?.classList.remove('is-drag'); dragEl = null; tiles().forEach(t => t.classList.remove('is-over')); });
+
+    /* ===== Kategori, tombol format, pratinjau ===== */
+    const label = F('label');
+    const chips = $$('[data-na-chip]', form);
+    const syncChips = () => chips.forEach(c => c.classList.toggle('is-active', c.dataset.naChip.toLowerCase() === label.value.trim().toLowerCase()));
+    chips.forEach(c => c.addEventListener('click', () => {
+        label.value = c.classList.contains('is-active') ? '' : c.dataset.naChip;
+        syncChips(); changed();
+    }));
+    label.addEventListener('input', syncChips);
+
+    const body = F('body');
+    const FMT = { h: ['## ', 'Sub-judul'], q: ['> ', 'Tulis kutipan di sini'], l: ['- ', 'Poin pertama\n- Poin kedua'] };
+    $$('[data-na-fmt]', form).forEach(b => b.addEventListener('click', () => {
+        const [pre, ph] = FMT[b.dataset.naFmt];
+        const s = body.selectionStart, e2 = body.selectionEnd, v = body.value;
+        const sel = v.slice(s, e2) || ph;
+        const before = v.slice(0, s), gapB = before === '' ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+        const after = v.slice(e2), gapA = after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
+        const text = pre + sel.replace(/\n/g, b.dataset.naFmt === 'l' && sel !== ph ? '\n- ' : '\n');
+        body.value = before + gapB + text + gapA + after;
+        const start = before.length + gapB.length + pre.length;
+        body.focus();
+        body.setSelectionRange(start, start + text.length - pre.length);
+        body.dispatchEvent(new Event('input', { bubbles: true }));
+    }));
+
+    const esc2 = s => esc(s).replace(/\n/g, '<br>');
+    const renderBody = src => src.replace(/\r/g, '').trim().split(/\n{2,}/).map(b => {
+        b = b.trim(); if (!b) return '';
+        if (b.startsWith('## ')) return `<h2>${esc(b.slice(3))}</h2>`;
+        if (b.startsWith('>')) return `<blockquote>${esc2(b.replace(/^>\s?/gm, '').trim())}</blockquote>`;
+        if (b.startsWith('- ')) return '<ul>' + b.split('\n').map(l => `<li>${esc(l.replace(/^-\s*/, '').trim())}</li>`).join('') + '</ul>';
+        return `<p>${esc2(b)}</p>`;
+    }).join('');
+    const panes = $$('[data-na-pane]', form);
+    $$('[data-na-tab]', form).forEach(t => t.addEventListener('click', () => {
+        const v = t.dataset.naTab;
+        $$('[data-na-tab]', form).forEach(x => { x.classList.toggle('is-active', x === t); x.setAttribute('aria-selected', x === t); });
+        panes.forEach(p => { p.hidden = p.dataset.naPane !== v; });
+        if (v === 'preview') $('[data-na-pane="preview"]', form).innerHTML = renderBody(body.value);
+    }));
+
+    /* ===== Hitung karakter, daftar cek, pratinjau kartu ===== */
+    const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const tgl = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? `${+m[3]} ${BLN[+m[2] - 1]} ${m[1]}` : ''; };
+    const pv = k => $(`[data-na-pv-${k}]`, form);
+    const update = () => {
+        $$('[data-na-count]', form).forEach(c => {
+            const f = F(c.dataset.naCount), max = +f.maxLength;
+            c.textContent = `${f.value.length} / ${max}`;
+            c.classList.toggle('is-near', f.value.length > max * .9);
+        });
+        const first = tiles()[0];
+        const ok = { photo: !!first, title: F('title').value.trim() !== '', body: body.value.trim() !== '' };
+        $$('[data-na-check]', form).forEach(li => li.classList.toggle('is-ok', ok[li.dataset.naCheck]));
+        const img = pv('img');
+        const src = first ? $('img', first).src : '';
+        if (img.dataset.src !== src) {
+            img.dataset.src = src;
+            img.innerHTML = src ? `<img src="${src}" alt="">` : '<div class="nw-noimg"></div>';
+        }
+        const t = F('title').value.trim();
+        pv('title').textContent = t || 'Judul berita';
+        pv('title').classList.toggle('is-empty', !t);
+        pv('label').textContent = label.value.trim();
+        pv('label').hidden = !label.value.trim();
+        pv('date').textContent = tgl(F('date').value);
+    };
+
+    /* ===== Draf otomatis (localStorage) ===== */
+    const KEY = 'na-draft-' + form.dataset.naDraft;
+    const FIELDS = ['title', 'label', 'date', 'excerpt', 'body'];
+    const snap = () => Object.fromEntries(FIELDS.map(k => [k, F(k).value]));
+    const initial = JSON.stringify(snap());
+    const note = $('[data-na-draft-note] span', form), noteBox = $('[data-na-draft-note]', form);
+    let saveT = 0;
+    const saveDraft = () => {
+        clearTimeout(saveT);
+        saveT = setTimeout(() => {
+            try {
+                const s = JSON.stringify(snap());
+                s === initial ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, s);
+                const d = new Date();
+                note.textContent = `Draf tersimpan otomatis di browser · ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
+                noteBox.classList.add('is-saved');
+            } catch { /* penyimpanan browser penuh / diblokir */ }
+        }, 600);
+    };
+    function changed() { dirty = true; update(); saveDraft(); }
+    form.addEventListener('input', changed);
+
+    try {
+        const saved = localStorage.getItem(KEY);
+        if (saved && saved !== initial) {
+            const box = $('[data-na-restore]', form);
+            box.hidden = false;
+            $('[data-na-restore-yes]', box).addEventListener('click', () => {
+                const d = JSON.parse(saved);
+                FIELDS.forEach(k => { if (k in d) { F(k).value = d[k]; F(k).dispatchEvent(new Event('input', { bubbles: true })); } });
+                syncChips(); box.hidden = true;
+            });
+            $('[data-na-restore-no]', box).addEventListener('click', () => { localStorage.removeItem(KEY); box.hidden = true; });
+        }
+    } catch { /* abaikan */ }
+    // berita baru selesai disimpan -> draf "baru" dibersihkan
+    if ($('[data-na-flash].is-ok, [data-na-flash].is-warn')) try { localStorage.removeItem('na-draft-baru'); localStorage.removeItem(KEY); } catch { }
+
+    syncChips(); update();
+
+    /* ===== Simpan: unggah dengan progres ===== */
+    const btns = $$('[data-na-submit]', form);
+    const upBox = $('[data-na-upload]', form), upBar = $('[data-na-upbar]', form), upText = $('[data-na-uptext]', form);
+    const mstatus = $('[data-na-mstatus]', form);
+    const setBusy = (on, txt) => btns.forEach(b => { b.disabled = on; if (txt) $('span', b).textContent = txt; });
+    const labels = btns.map(b => $('span', b).textContent);
+
+    form.addEventListener('submit', e => {
+        e.preventDefault();
+        if (busy) { say('Tunggu sebentar, foto sedang disiapkan…'); grid.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        if (!form.reportValidity()) return;
+
+        const fd = new FormData(form);
+        let n = 0;
+        const order = tiles().map(el => {
+            if (el.dataset.key) return el.dataset.key;
+            const f = pending.get(el);
+            if (!f) return null;
+            fd.append('photos[]', f, f.name);
+            return 'n:' + n++;
+        }).filter(Boolean);
+        fd.set('order', JSON.stringify(order));
+        orderIn.value = fd.get('order');
+
+        setBusy(true, n ? 'Mengunggah…' : 'Menyimpan…');
+        upBox.hidden = !n;
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', location.href);
+        xhr.setRequestHeader('X-NA-Ajax', '1');
+        xhr.upload.onprogress = ev => {
+            if (!ev.lengthComputable) return;
+            const p = Math.round(ev.loaded / ev.total * 100);
+            upBar.style.width = p + '%';
+            upText.textContent = p < 100 ? `Mengunggah ${n} foto… ${p}%` : 'Memproses…';
+            mstatus.textContent = p < 100 ? `Mengunggah ${p}%` : 'Memproses…';
+        };
+        xhr.onload = () => {
+            let res = null;
+            try { res = JSON.parse(xhr.responseText); } catch { }
+            if (xhr.status === 200 && res?.redirect) {
+                dirty = false;
+                try { localStorage.removeItem(KEY); } catch { }
+                location.href = res.redirect;
+            } else fail();
+        };
+        xhr.onerror = fail;
+        xhr.send(fd);
+        function fail() {
+            setBusy(false);
+            btns.forEach((b, i) => { $('span', b).textContent = labels[i]; });
+            upBox.hidden = true;
+            mstatus.textContent = 'Gagal menyimpan';
+            alert('Gagal menyimpan. Periksa koneksi internet lalu coba lagi. Tulisan Anda masih aman di halaman ini.');
+        }
+    });
+
+    addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+})();
+/* ---------- /app: grafik pengunjung, tabel, pesan masuk ---------- */
+(() => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const HR = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const fmt = n => Math.round(n).toLocaleString('id-ID');
+    const el = (tag, attrs = {}, parent) => {
+        const n = document.createElementNS(NS, tag);
+        for (const k in attrs) n.setAttribute(k, attrs[k]);
+        if (parent) parent.append(n);
+        return n;
+    };
+    const niceStep = max => {
+        const raw = Math.max(1, max) / 4, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p;
+        return Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p);
+    };
+
+    $$('[data-ap-chart]').forEach(box => {
+        const { range, series } = JSON.parse(box.dataset.chart);
+        if (!series.length) return;
+        const hourly = range === 'hari';
+        const day = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+        const tickLabel = s => {
+            if (hourly) return s.slice(0, 2);
+            const d = day(s);
+            return range === '7' ? `${HR[d.getDay()]} ${d.getDate()}` : `${d.getDate()} ${BLN[d.getMonth()]}`;
+        };
+        const longLabel = s => {
+            if (hourly) return `Hari ini, ${s}–${String(+s.slice(0, 2) + 1).padStart(2, '0')}.00`;
+            const d = day(s);
+            return `${['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`;
+        };
+        const every = hourly ? 3 : range === '7' ? 1 : range === '30' ? 5 : 15;
+
+        box.tabIndex = 0;
+        box.setAttribute('role', 'img');
+        const total = series.reduce((a, s) => a + s.v, 0);
+        box.setAttribute('aria-label', `Grafik pengunjung, total ${fmt(total)} kunjungan. Gunakan panah kiri/kanan untuk membaca tiap titik.`);
+        const tip = document.createElement('div');
+        tip.className = 'ap-tip'; tip.hidden = true;
+        let svg, pts = [], cur = -1, geo = {};
+
+        const draw = () => {
+            svg?.remove();
+            const W = box.clientWidth, H = box.clientHeight;
+            if (!W) return;
+            const m = { l: 40, r: 44, t: 14, b: 28 };
+            const w = W - m.l - m.r, h = H - m.t - m.b;
+            const step = niceStep(Math.max(...series.map(s => s.v)));
+            const top = Math.max(step * 4, step * Math.ceil(Math.max(...series.map(s => s.v)) / step));
+            const x = i => m.l + (series.length === 1 ? w / 2 : i / (series.length - 1) * w);
+            const y = v => m.t + h - v / top * h;
+            geo = { m, w, h, x, y, H };
+            svg = el('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
+            for (let v = 0; v <= top; v += step) {
+                el('line', { class: 'ap-grid-line', x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }, svg);
+                const t = el('text', { class: 'ap-axis', x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end' }, svg);
+                t.textContent = v >= 10000 ? Math.round(v / 1000) + 'K' : fmt(v);
+            }
+            series.forEach((s, i) => {
+                if (i % every && i !== series.length - 1) return;
+                if (i !== series.length - 1 && series.length - 1 - i < every / 2 && every > 1) return;
+                const t = el('text', { class: 'ap-axis', x: x(i), y: H - 8, 'text-anchor': 'middle' }, svg);
+                t.textContent = tickLabel(s.label);
+            });
+            pts = series.map((s, i) => [x(i), y(s.v)]);
+            const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+            el('path', { class: 'ap-area', d: `${line} L${pts.at(-1)[0]} ${y(0)} L${pts[0][0]} ${y(0)} Z` }, svg);
+            el('path', { class: 'ap-line', d: line }, svg);
+            // satu label langsung: nilai titik terakhir
+            const last = pts.at(-1);
+            el('circle', { class: 'ap-dot', cx: last[0], cy: last[1], r: 4 }, svg);
+            const lt = el('text', { class: 'ap-end-label', x: last[0] + 8, y: last[1] + 4 }, svg);
+            lt.textContent = fmt(series.at(-1).v);
+            geo.cross = el('line', { class: 'ap-cross', y1: m.t, y2: m.t + h, visibility: 'hidden' }, svg);
+            geo.dot = el('circle', { class: 'ap-dot', r: 5, visibility: 'hidden' }, svg);
+            box.prepend(svg);
+            if (cur >= 0) show(cur);
+        };
+
+        const row = (key, value, name) => {
+            const r = document.createElement('div'); r.className = 'ap-tip-row';
+            const k = document.createElement('i'); k.className = 'ap-tip-key' + (key ? '' : ' is-none');
+            const b = document.createElement('b'); b.textContent = value;
+            const s = document.createElement('span'); s.textContent = name;
+            r.append(k, b, s); return r;
+        };
+        const show = i => {
+            cur = Math.max(0, Math.min(series.length - 1, i));
+            const s = series[cur], [px, py] = pts[cur];
+            geo.cross.setAttribute('x1', px); geo.cross.setAttribute('x2', px); geo.cross.setAttribute('visibility', 'visible');
+            geo.dot.setAttribute('cx', px); geo.dot.setAttribute('cy', py); geo.dot.setAttribute('visibility', 'visible');
+            const d = document.createElement('div'); d.className = 'ap-tip-date'; d.textContent = longLabel(s.label);
+            tip.replaceChildren(d, row(true, fmt(s.v), 'pengunjung'), row(false, fmt(s.n), 'halaman dilihat'));
+            tip.hidden = false;
+            const tw = tip.offsetWidth, bw = box.clientWidth;
+            tip.style.left = Math.max(tw / 2, Math.min(bw - tw / 2, px)) + 'px';
+            tip.style.top = Math.max(0, py - tip.offsetHeight - 14) + 'px';
+        };
+        const hide = () => { cur = -1; tip.hidden = true; geo.cross?.setAttribute('visibility', 'hidden'); geo.dot?.setAttribute('visibility', 'hidden'); };
+        const nearest = clientX => {
+            const bx = box.getBoundingClientRect().left;
+            let best = 0, dist = Infinity;
+            pts.forEach((p, i) => { const dd = Math.abs(p[0] - (clientX - bx)); if (dd < dist) { dist = dd; best = i; } });
+            return best;
+        };
+        box.append(tip);
+        box.addEventListener('pointermove', e => show(nearest(e.clientX)));
+        box.addEventListener('pointerdown', e => show(nearest(e.clientX)));
+        box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+        box.addEventListener('focus', () => show(series.length - 1));
+        box.addEventListener('blur', hide);
+        box.addEventListener('keydown', e => {
+            if (e.key === 'ArrowLeft') { e.preventDefault(); show(cur - 1); }
+            if (e.key === 'ArrowRight') { e.preventDefault(); show(cur + 1); }
+            if (e.key === 'Escape') hide();
+        });
+        new ResizeObserver(draw).observe(box);
+    });
+
+    $$('[data-ap-table-toggle]').forEach(btn => btn.addEventListener('click', () => {
+        const card = btn.closest('.na-card'), tbl = $('[data-ap-table]', card), open = tbl.hidden;
+        tbl.hidden = !open;
+        btn.setAttribute('aria-expanded', open);
+        $('span', btn).textContent = open ? 'Sembunyikan tabel' : 'Lihat tabel';
+    }));
+
+    /* Pesan masuk: tandai dibaca / belum, hapus, tanpa memuat ulang */
+    const setUnread = n => $$('[data-app-unread]').forEach(b => { b.textContent = n; b.hidden = !n; });
+    const post = async (form, act) => {
+        const fd = new FormData(form); fd.set('act', act);
+        const r = await fetch(location.href, { method: 'POST', body: fd, headers: { 'X-NA-Inline': '1' } });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.msg);
+        if ('unread' in j) setUnread(j.unread);
+        return j;
+    };
+    $$('[data-ap-msg]').forEach(form => {
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
+            const act = e.submitter?.value;
+            if (!act) return;
+            if (act === 'm_delete' && !confirm('Hapus pesan ini? Tindakan ini tidak bisa dibatalkan.')) return;
+            try {
+                await post(form, act);
+                if (act === 'm_delete') { form.classList.add('is-gone'); setTimeout(() => form.remove(), 300); }
+                else form.classList.toggle('is-new', act === 'm_unread');
+            } catch { alert('Gagal. Coba lagi.'); }
+        });
+        // membalas lewat WhatsApp = otomatis ditandai sudah dibaca
+        $('[data-ap-wa]', form)?.addEventListener('click', () => {
+            if (form.classList.contains('is-new')) post(form, 'm_read').then(() => form.classList.remove('is-new')).catch(() => {});
+        });
+    });
+})();

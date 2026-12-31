@@ -1,28 +1,13 @@
 <?php
 /**
  * Galeri Customer — foto serah terima kendaraan.
- * Cukup taruh foto (jpg / png / webp) di assets/img/galeri-customer/, otomatis tampil.
+ * Kelola lewat /kelola-berita → tab "Galeri Customer" (upload, keterangan, urutan, hapus),
+ * atau taruh foto (jpg / png / webp) langsung di assets/img/galeri-customer/, otomatis tampil.
  * - Foto kembar (isi file sama) otomatis hanya tampil sekali.
  * - Keterangan diambil dari nama file, mis. "2026-12-03-pak-budi-xpander.jpg" -> "Pak Budi Xpander".
  *   Nama bawaan kamera / WhatsApp ("WhatsApp Image ...", "IMG_...") tidak ditampilkan sebagai keterangan.
  */
-$dir = 'galeri-customer/';
-$files = glob(ROOT . '/assets/img/' . $dir . '*.{jpg,jpeg,png,webp,JPG,JPEG,PNG,WEBP}', GLOB_BRACE) ?: [];
-usort($files, fn($a, $b) => filemtime($b) <=> filemtime($a) ?: strnatcasecmp(basename($b), basename($a)));
-
-$photos = []; $seen = [];
-foreach ($files as $f) {
-    $hash = md5_file($f);
-    if (isset($seen[$hash])) continue;
-    $seen[$hash] = true;
-    $name = pathinfo($f, PATHINFO_FILENAME);
-    $auto = preg_match('/^(whatsapp|img|dsc|pxl|photo|foto|image|screenshot|\d+$)/i', $name);
-    $name = preg_replace('/^\d{4}-\d{2}-\d{2}[-_ ]*/', '', $name);
-    $photos[] = [
-        'src' => asset('img/' . $dir . rawurlencode(basename($f))),
-        'cap' => $auto ? '' : ucwords(trim(preg_replace('/[-_]+/', ' ', $name))),
-    ];
-}
+$photos = array_values(array_filter(gallery_photos(), fn($p) => !$p['dup']));   // includes/news.php
 $n = count($photos);
 $wa = 'https://wa.me/' . $SITE['whatsapp'] . '?text=' . rawurlencode('Halo, saya ingin konsultasi pembelian mobil Mitsubishi.');
 
@@ -39,14 +24,23 @@ if ($n > 3) $row2 = array_merge(array_slice($row2, (int) ($n / 2)), array_slice(
         <?php endforeach; ?>
     </div>
 
-    <div class="container cg-head">
-        <span class="eyebrow">Momen Bahagia</span>
-        <h1>Galeri Customer</h1>
-        <p>Terima kasih telah mempercayakan perjalanan Anda bersama kami. Inilah momen serah terima bersama keluarga besar customer kami.</p>
-    </div>
-
     <?php if ($photos): ?>
-        <div class="cg-carousel" data-cust-carousel tabindex="0" aria-roledescription="carousel" aria-label="Foto customer">
+        <div class="container cg-grid" data-cust-carousel tabindex="0" aria-roledescription="carousel" aria-label="Foto customer">
+            <div class="cg-head">
+                <p class="cg-kicker cg-in" style="--d:0">Momen Bahagia</p>
+                <h1 class="cg-in" style="--d:1">Galeri Customer</h1>
+                <p class="cg-in" style="--d:2">Terima kasih telah mempercayakan perjalanan Anda bersama kami. Inilah momen serah terima bersama keluarga besar customer kami.</p>
+
+                <div class="cg-controls cg-in" style="--d:3">
+                    <span class="cg-count"><span data-cg-current>01</span> / <?= str_pad((string) $n, 2, '0', STR_PAD_LEFT) ?></span>
+                    <span class="cg-progress" aria-hidden="true"><i data-cg-progress></i></span>
+                    <div class="cg-nav">
+                        <button type="button" class="cg-btn" data-cg-prev aria-label="Sebelumnya"><?= icon('left', 18) ?></button>
+                        <button type="button" class="cg-btn" data-cg-next aria-label="Berikutnya"><?= icon('right', 18) ?></button>
+                    </div>
+                </div>
+            </div>
+
             <div class="cg-stage">
                 <?php foreach ($photos as $i => $p): ?>
                     <figure class="cg-slide" data-index="<?= $i ?>" aria-label="Foto <?= $i + 1 ?> dari <?= $n ?>">
@@ -56,22 +50,17 @@ if ($n > 3) $row2 = array_merge(array_slice($row2, (int) ($n / 2)), array_slice(
                     </figure>
                 <?php endforeach; ?>
             </div>
-
-            <div class="container cg-controls">
-                <span class="cg-count"><strong data-cg-current>01</strong> / <?= str_pad((string) $n, 2, '0', STR_PAD_LEFT) ?></span>
-                <div class="cg-nav">
-                    <button type="button" class="cg-btn" data-cg-prev aria-label="Sebelumnya"><?= icon('left', 22) ?></button>
-                    <button type="button" class="cg-btn" data-cg-next aria-label="Berikutnya"><?= icon('right', 22) ?></button>
-                </div>
-            </div>
         </div>
     <?php else: ?>
+        <div class="container cg-head cg-head-solo">
+            <p class="cg-kicker">Momen Bahagia</p>
+            <h1>Galeri Customer</h1>
+            <p>Terima kasih telah mempercayakan perjalanan Anda bersama kami. Inilah momen serah terima bersama keluarga besar customer kami.</p>
+        </div>
         <div class="container">
             <div class="empty cg-empty">
                 <?= icon('camera', 40) ?>
-                <p>Foto customer akan segera hadir.</p>
-                <small>Taruh foto di <code>assets/img/galeri-customer/</code>, otomatis tampil di sini.</small>
-            </div>
+                <p>Foto customer akan segera hadir.</p>            </div>
         </div>
     <?php endif; ?>
 </section>

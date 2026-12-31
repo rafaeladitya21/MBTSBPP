@@ -5,6 +5,7 @@
  */
 
 define('ROOT', dirname(__DIR__));
+date_default_timezone_set('Asia/Makassar');   // WITA (Balikpapan): tanggal berita & tahun di footer
 
 // Base URL otomatis (contoh: /mitsubisi/). Tidak perlu diubah saat pindah folder.
 $__base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
@@ -23,6 +24,8 @@ $SITE = [
         'TikTok'    => 'https://www.tiktok.com/@dendie88',
         'YouTube'   => 'https://www.youtube.com/@dendyintervaltutorial',
     ],
+    // Password halaman /kelola-berita (tulis & edit berita). WAJIB diganti sebelum website online.
+    'admin_password' => 'BeritaDendi#2026',
     // Profil sales (tampil di beranda, Tentang Kami, dan Hubungi Kami)
     'sales'    => [
         'name'   => 'Dendi',

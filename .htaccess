@@ -1,3 +1,6 @@
+AddType application/manifest+json .webmanifest
+AddType image/svg+xml .svg
+
 Options -Indexes
 RewriteEngine On
 

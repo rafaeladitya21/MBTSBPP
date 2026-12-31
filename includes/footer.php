@@ -26,6 +26,7 @@
                     <a href="<?= url('bandingkan') ?>">Bandingkan Model</a>
                     <a href="<?= url('brosur') ?>">Unduh Brosur</a>
                     <a href="<?= url('cari-dealer') ?>">Cari Dealer</a>
+                    <a href="<?= url('berita') ?>">Berita</a>
                 </nav>
                 <nav class="ft-col" aria-label="Sosial">
                     <h4>Sosial</h4>

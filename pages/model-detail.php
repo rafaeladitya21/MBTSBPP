@@ -493,7 +493,7 @@ $p360name = ['ext' => ['Eksterior', 'car-front'], 'int' => ['Interior', 'armchai
                 </div>
                 <dl class="price-panel-terms">
                     <div><dt>DP mulai</dt><dd><?= $m['dp'] ? e($m['dp']) : 'Hubungi kami' ?></dd></div>
-                    <div><dt>Cicilan</dt><dd><?= $m['installment'] ? e($m['installment']) . '/bln' : 'Call' ?></dd></div>
+                    <div><dt>Cicilan</dt><dd><?= $m['installment'] ? e($m['installment']) . '/bln' : 'Tanya sales' ?></dd></div>
                     <div><dt>Varian & harga lengkap</dt><dd>Tanyakan ke sales kami</dd></div>
                 </dl>
                 <div class="price-panel-actions">

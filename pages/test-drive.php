@@ -1,7 +1,21 @@
 <?php
 $models = data('models');
 $dealers = data('content')['dealers'];
-$sent = $_SERVER['REQUEST_METHOD'] === 'POST' && trim($_POST['nama'] ?? '') !== '';
+// Kiriman form disimpan ke Pesan Masuk di /app, lalu pindah ke ?terkirim=1 (refresh tidak mengirim ulang)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && trim($_POST['nama'] ?? '') !== '') {
+    if (!form_is_spam()) {
+        $m = find_by_slug($models, $_POST['model'] ?? '');
+        save_message('test-drive', $_POST['nama'], $_POST['telepon'] ?? '', $_POST['email'] ?? '', [
+            'Model'   => $m['name'] ?? ($_POST['model'] ?? ''),
+            'Dealer'  => $_POST['dealer'] ?? '',
+            'Tanggal' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['tanggal'] ?? '') ? tgl_id($_POST['tanggal']) : '',
+            'Waktu'   => $_POST['waktu'] ?? '',
+        ]);
+    }
+    header('Location: ' . url('test-drive') . '?terkirim=1', true, 303);
+    exit;
+}
+$sent = isset($_GET['terkirim']);
 $selected = $_GET['model'] ?? '';
 ?>
 <section class="page-head">
@@ -22,6 +36,8 @@ $selected = $_GET['model'] ?? '';
             </div>
         <?php else: ?>
             <form method="post" class="form-card">
+                <input type="hidden" name="_t" value="<?= time() ?>">
+                <label class="hp-field" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
                 <h3>1. Pilih Model</h3>
                 <div class="model-radio">
                     <?php foreach ($models as $i => $m): ?>

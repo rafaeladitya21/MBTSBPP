@@ -10,3 +10,9 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Database lokal (data pengunjung & pesan calon pembeli) - jangan di-push
+data/*.sqlite
+data/*.sqlite-journal
+data/*.sqlite-wal
+data/*.sqlite-shm
